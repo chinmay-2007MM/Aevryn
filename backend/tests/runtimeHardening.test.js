@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { env, parsePortEnv, parsePositiveIntEnv } from '../src/config/env.js';
+import { env, parseHostEnv, parsePortEnv, parsePositiveIntEnv } from '../src/config/env.js';
 import { getFlagsmithConfigSummary } from '../src/services/flagsmithService.js';
 import { createGracefulShutdown } from '../src/utils/gracefulShutdown.js';
 
@@ -14,6 +14,13 @@ test('Config Hardening: parsePortEnv and parsePositiveIntEnv reject invalid nume
   assert.throws(() => parsePortEnv('PORT', 'abc', 5000), /positive integer/);
   assert.throws(() => parsePositiveIntEnv('SESSION_TTL_MS', '-100', 60000), /positive integer/);
   assert.throws(() => parsePositiveIntEnv('SHUTDOWN_TIMEOUT_MS', '0', 10000), /positive integer/);
+});
+
+test('Config Hardening: backend bind host is configurable and preserves the existing default', () => {
+  assert.equal(parseHostEnv(undefined), '0.0.0.0');
+  assert.equal(parseHostEnv('  '), '0.0.0.0');
+  assert.equal(parseHostEnv(' 127.0.0.1 '), '127.0.0.1');
+  assert.equal(env.host, process.env.HOST || '0.0.0.0');
 });
 
 test('Config Hardening: Flagsmith identifiers are exposed from centralized env config', () => {

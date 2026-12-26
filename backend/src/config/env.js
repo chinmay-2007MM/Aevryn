@@ -34,6 +34,11 @@ export function parsePortEnv(name, rawValue, defaultValue) {
   return port;
 }
 
+export function parseHostEnv(rawValue, defaultValue = '0.0.0.0') {
+  const host = rawValue === undefined || rawValue === null ? '' : String(rawValue).trim();
+  return host || defaultValue;
+}
+
 const organisationApiKey =
   process.env.FLAGSMITH_ORGANISATION_API_KEY ||
   process.env.FLAGSMITH_MANAGEMENT_API_TOKEN ||
@@ -41,6 +46,7 @@ const organisationApiKey =
 
 export const env = {
   port: parsePortEnv('PORT', process.env.PORT, 5000),
+  host: parseHostEnv(process.env.HOST),
   nodeEnv: process.env.NODE_ENV || 'development',
   frontendOrigin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
   shutdownTimeoutMs: parsePositiveIntEnv(

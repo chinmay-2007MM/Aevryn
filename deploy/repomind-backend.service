@@ -1,0 +1,25 @@
+[Unit]
+Description=RepoMind AI backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=repomind
+Group=repomind
+WorkingDirectory=/opt/repomind/backend
+EnvironmentFile=/etc/repomind/backend.env
+ExecStart=/usr/bin/node /opt/repomind/backend/src/server.js
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/repomind/sessions
+
+[Install]
+WantedBy=multi-user.target

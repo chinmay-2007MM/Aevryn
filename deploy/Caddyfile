@@ -1,0 +1,20 @@
+{
+	admin 127.0.0.1:2019
+}
+
+# Replace the hostname with the exact Cloudflare Tunnel and Access hostname.
+# Caddy is loopback-only; Cloudflared is the only intended ingress path.
+http://demo.example.com {
+	bind 127.0.0.1
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:5000
+	}
+
+	handle {
+		root * /opt/repomind/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

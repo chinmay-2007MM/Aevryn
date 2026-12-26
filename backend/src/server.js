@@ -8,9 +8,9 @@ import { createGracefulShutdown } from './utils/gracefulShutdown.js';
 
 const app = createApp();
 
-const server = app.listen(env.port, () => {
+const server = app.listen(env.port, env.host, () => {
   startSessionCleanupService();
-  console.log(`RepoMind AI backend listening on http://localhost:${env.port}`);
+  console.log(`RepoMind AI backend listening on ${env.host}:${env.port}`);
 });
 
 const shutdown = createGracefulShutdown({
