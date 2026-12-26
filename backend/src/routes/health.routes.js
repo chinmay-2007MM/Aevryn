@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getGeminiConfigStatus } from '../services/geminiService.js';
 import { getFlagsmithStatus } from '../services/flagsmith/flagsmith.service.js';
 import { env } from '../config/env.js';
+import { getDatabaseStatus } from '../db/database.js';
 
 const router = Router();
 
@@ -27,6 +28,7 @@ router.get('/', (_req, res) => {
       mongodb: {
         configured: env.mongodb.isConfigured,
       },
+      database: getDatabaseStatus(),
     },
   });
 });

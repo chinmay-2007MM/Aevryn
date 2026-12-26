@@ -7,6 +7,7 @@ import {
   isPathWithinSessionRoot,
   listExpiredSessionIds,
 } from './sessionStore.js';
+import { getConfiguredRepositoryStorage } from './repositoryStorage.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -108,6 +109,14 @@ export async function reconcileOrphanedSessionDirs(options = {}) {
       const stat = await fs.stat(candidatePath);
       if (nowMs - stat.mtimeMs < ttlMs) continue;
       await fs.rm(candidatePath, { recursive: true, force: true });
+      const storage = getConfiguredRepositoryStorage();
+      if (storage) {
+        try {
+          await storage.deleteByStorageLocationId(entry.name);
+        } catch {
+          logger.warn(`[session-cleanup] Repository metadata cleanup failed for ${entry.name}`);
+        }
+      }
       removed += 1;
     } catch (err) {
       if (err?.code !== 'ENOENT') {

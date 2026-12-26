@@ -10,6 +10,7 @@ import {
   completeIngestionSession,
   createIngestionSession,
   endSessionOperation,
+  updatePersistedRepositoryLifecycle,
 } from './sessionStore.js';
 
 function hasZipMagicBytes(buffer) {
@@ -90,6 +91,8 @@ export async function ingestZipRepository(file, limits = {}, deps = {}) {
   const session = await createIngestionSession({
     name: deriveSafeRepoName(file.originalname),
     source: 'zip',
+    ownerUserId: deps.ownerUserId || null,
+    sourceMetadata: { uploadName: path.basename(file.originalname || 'uploaded-repo.zip') },
     tempDirRoot: deps.tempDirRoot,
   });
 
@@ -145,6 +148,7 @@ export async function ingestZipRepository(file, limits = {}, deps = {}) {
     const discoverImpl = deps.discoverImpl || discoverRepositoryFiles;
     const discovery = await discoverImpl(session.tempDir);
     completeIngestionSession(session.id, discovery);
+    await updatePersistedRepositoryLifecycle(session.id, 'ready');
 
     return {
       id: session.id,

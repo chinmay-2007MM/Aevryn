@@ -8,6 +8,7 @@ import {
   completeIngestionSession,
   createIngestionSession,
   endSessionOperation,
+  updatePersistedRepositoryLifecycle,
 } from './sessionStore.js';
 
 const MAX_REDIRECTS = 3;
@@ -103,6 +104,8 @@ export async function ingestGithubRepository(repositoryUrl, deps = {}) {
   const session = await createIngestionSession({
     name: finalValidated.repoName,
     source: 'github',
+    ownerUserId: deps.ownerUserId || null,
+    sourceMetadata: { repositoryUrl: finalValidated.displayUrl },
     tempDirRoot: deps.tempDirRoot,
   });
 
@@ -119,6 +122,7 @@ export async function ingestGithubRepository(repositoryUrl, deps = {}) {
     await cloneImpl(finalValidated.cloneUrl, session.tempDir, env.ingestion.gitCloneTimeoutMs);
     const discovery = await discoverRepositoryFiles(session.tempDir);
     completeIngestionSession(session.id, discovery);
+    await updatePersistedRepositoryLifecycle(session.id, 'ready');
 
     return {
       id: session.id,

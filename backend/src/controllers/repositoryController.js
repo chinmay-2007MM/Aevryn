@@ -23,7 +23,9 @@ import {
 export async function handleGithubIngest(req, res, next) {
   try {
     const { repositoryUrl } = req.body || {};
-    const repository = await ingestGithubRepository(repositoryUrl);
+    const repository = await ingestGithubRepository(repositoryUrl, {
+      ownerUserId: req.auth?.userId || null,
+    });
 
     res.status(200).json({
       success: true,
@@ -36,7 +38,9 @@ export async function handleGithubIngest(req, res, next) {
 
 export async function handleZipIngest(req, res, next) {
   try {
-    const repository = await ingestZipRepository(req.file);
+    const repository = await ingestZipRepository(req.file, {}, {
+      ownerUserId: req.auth?.userId || null,
+    });
 
     res.status(200).json({
       success: true,

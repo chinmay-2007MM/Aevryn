@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { env } from '../config/env.js';
+import { getConfiguredRepositoryStorage, resolveRepositoryStoragePath } from './repositoryStorage.js';
 
 const sessions = new Map();
 const cleanupInFlight = new Set();
@@ -44,18 +45,48 @@ function touchSession(session, nowMs = Date.now()) {
  * Creates a unique, isolated temporary directory for an ingestion session.
  * Never derives directory names from untrusted user input.
  */
-export async function createIngestionSession({ name, source, tempDirRoot, nowMs = Date.now() }) {
+export async function createIngestionSession({
+  name,
+  source,
+  tempDirRoot,
+  ownerUserId = null,
+  sourceMetadata = {},
+  nowMs = Date.now(),
+}) {
   const id = crypto.randomUUID();
   const rootDir = tempDirRoot ? path.resolve(tempDirRoot) : env.ingestion.tempDir;
-  const tempDir = path.join(rootDir, id);
+  const storageLocationId = id;
+  const tempDir = resolveRepositoryStoragePath(storageLocationId, rootDir);
 
   await fs.mkdir(tempDir, { recursive: true });
 
   const timestamp = resolveNowIso(nowMs);
+  const storage = getConfiguredRepositoryStorage();
+  if (storage) {
+    try {
+      await storage.create({
+        id,
+        ownerUserId,
+        name,
+        sourceType: source,
+        sourceMetadata,
+        storageLocationId,
+        lifecycleStatus: 'ingesting',
+        createdAt: timestamp,
+      });
+    } catch (error) {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
   const session = {
     id,
+    ownerUserId,
     name,
     source,
+    sourceMetadata,
+    storageLocationId,
     status: 'ingesting',
     tempDir,
     createdAt: timestamp,
@@ -92,6 +123,12 @@ export async function createIngestionSession({ name, source, tempDirRoot, nowMs 
 
   sessions.set(id, session);
   return session;
+}
+
+export async function updatePersistedRepositoryLifecycle(id, lifecycleStatus) {
+  const storage = getConfiguredRepositoryStorage();
+  if (!storage) return null;
+  return storage.updateLifecycle(id, lifecycleStatus);
 }
 
 export function completeIngestionSession(id, discovery) {
@@ -338,7 +375,17 @@ export async function cleanupIngestionSession(id, options = {}) {
   }
 
   const sessionRoot = options.sessionRoot ? path.resolve(options.sessionRoot) : env.ingestion.tempDir;
-  if (!isPathWithinSessionRoot(session.tempDir, sessionRoot)) {
+  let expectedSessionPath;
+  try {
+    expectedSessionPath = resolveRepositoryStoragePath(session.storageLocationId || id, sessionRoot);
+  } catch {
+    expectedSessionPath = null;
+  }
+  if (
+    !expectedSessionPath ||
+    path.resolve(session.tempDir) !== expectedSessionPath ||
+    !isPathWithinSessionRoot(session.tempDir, sessionRoot)
+  ) {
     return {
       cleaned: false,
       skipped: false,
@@ -366,6 +413,20 @@ export async function cleanupIngestionSession(id, options = {}) {
       }
     }
 
+    const storage = getConfiguredRepositoryStorage();
+    if (storage) {
+      try {
+        await storage.deleteById(id);
+      } catch {
+        session.cleaningUp = false;
+        return {
+          cleaned: false,
+          skipped: false,
+          reason: 'DATABASE_CLEANUP_ERROR',
+          error: 'Repository metadata cleanup failed.',
+        };
+      }
+    }
     sessions.delete(id);
     return { cleaned: true, skipped: false, reason: 'CLEANED' };
   } finally {

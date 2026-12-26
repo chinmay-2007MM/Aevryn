@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
+import { parseDatabaseConfig } from '../db/databaseConfig.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -137,6 +138,7 @@ export const env = {
     uri: process.env.MONGODB_URI || '',
     isConfigured: Boolean(process.env.MONGODB_URI),
   },
+  database: parseDatabaseConfig(process.env),
   rateLimits: {
     general: {
       windowMs: parsePositiveIntEnv(

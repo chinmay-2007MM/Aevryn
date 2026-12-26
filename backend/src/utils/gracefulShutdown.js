@@ -7,6 +7,7 @@
 export function createGracefulShutdown({
   server,
   stopCleanup,
+  closeDatabase,
   timeoutMs = 10000,
   onExit = (code) => process.exit(code),
   logger = console,
@@ -65,6 +66,14 @@ export function createGracefulShutdown({
         finish({ timedOut: false, exitCode: 1 });
       }
     });
+
+    if (typeof closeDatabase === 'function') {
+      try {
+        await closeDatabase();
+      } catch (err) {
+        logger.warn(`[shutdown] Error closing database pool: ${err?.code || 'UNKNOWN'}`);
+      }
+    }
 
     if (typeof onExit === 'function') {
       onExit(closeResult.exitCode);

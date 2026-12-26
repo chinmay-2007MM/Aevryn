@@ -30,11 +30,15 @@ Required deployment values:
 | `PORT` | `5000`; Caddy upstream port. |
 | `FRONTEND_ORIGIN` | Exact demo origin, `https://demo.example.com`. CORS is not an access control. |
 | `REPO_TEMP_DIR` | `/var/lib/repomind/sessions`; writable session/repository storage. |
+| `DATABASE_URL` | PostgreSQL connection URL. Keep PostgreSQL on the VM's local/private interface and keep this value in the backend environment file. Empty preserves in-memory compatibility mode during the persistence rollout. |
+| `DATABASE_POOL_MAX` | Optional pool size; defaults to `5`. |
+| `DATABASE_CONNECT_TIMEOUT_MS` | Optional database connection timeout; defaults to `5000`. |
+| `DATABASE_SSL` | Optional; `true` enables certificate-verified PostgreSQL TLS, defaults to `false` for a local VM database. |
 | `GEMINI_API_KEY` | Backend-only secret for Gemini-backed features. Do not put it in a `VITE_*` variable. |
 
 `SHUTDOWN_TIMEOUT_MS` and `GEMINI_MODEL` are optional; the template gives the current defaults. Existing ingestion and rate-limit settings have safe positive defaults in `backend/src/config/env.js`; tune them only from measured resource use. No MongoDB or `LLM_API_KEY` is needed for the current demo path. The generic LLM service remains a placeholder implementation.
 
-The frontend is built for same-origin API access by leaving `VITE_API_BASE_URL` unset. If a separate API origin is intentionally used, set that public URL at frontend build time and update `FRONTEND_ORIGIN`; never set a secret there.
+The frontend is built for same-origin API access by leaving `VITE_API_BASE_URL` unset. If a separate API origin is intentionally used, set that public URL at frontend build time and update `FRONTEND_ORIGIN`; never set a secret there. If `DATABASE_URL` is configured, connectivity and all checked-in migrations must succeed before the backend starts listening. PostgreSQL is not exposed through Caddy or the public tunnel. This stage persists repository metadata only; full session and analysis payload persistence remains future work.
 
 ## Provision and deploy commands
 
