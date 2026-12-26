@@ -74,6 +74,10 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
       source: imp.getModuleSpecifierValue(),
       defaultImport: imp.getDefaultImport()?.getText() || null,
       namedImports: imp.getNamedImports().map((n) => n.getName()),
+      namedImportBindings: imp.getNamedImports().map((n) => ({
+        importedName: n.getName(),
+        localName: n.getAliasNode()?.getText() || n.getName(),
+      })),
       namespaceImport: imp.getNamespaceImport()?.getText() || null,
       line: imp.getStartLineNumber(),
       kind: 'esm',
