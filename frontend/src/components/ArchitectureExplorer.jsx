@@ -24,6 +24,7 @@ const NODE_TYPES_CONFIG = [
   { id: 'file', label: 'Files' },
   { id: 'component', label: 'Components' },
   { id: 'api_route', label: 'API Routes' },
+  { id: 'api_call', label: 'API Calls' },
   { id: 'class', label: 'Classes' },
   { id: 'function', label: 'Functions' },
   { id: 'external_package', label: 'Packages' },
@@ -34,6 +35,7 @@ const ARCHITECTURAL_DEFAULT_TYPES = new Set([
   'file',
   'component',
   'api_route',
+  'api_call',
   'class',
   'external_package',
 ]);
@@ -42,6 +44,7 @@ const COLUMN_ORDER = [
   'repository',
   'folder',
   'api_route',
+  'api_call',
   'component',
   'file',
   'class',
@@ -132,7 +135,7 @@ function computeLayout(
       target: e.target,
       type: 'smoothstep',
       label: e.type,
-      animated: e.type === 'HANDLES_ROUTE' || e.type === 'RENDERS_COMPONENT',
+      animated: e.type === 'HANDLES_ROUTE' || e.type === 'RENDERS_COMPONENT' || e.type === 'REST_CALLS',
       style: {
         stroke:
           e.resolutionStatus === 'inferred'

@@ -8,6 +8,7 @@ const MAX_README_SUMMARY_CHARS = 800;
 const MAX_PACKAGES = 40;
 const MAX_SCRIPTS_PER_PACKAGE = 20;
 const MAX_DEPENDENCIES_SUMMARY = 30;
+const AST_SUPPORTED_LANGUAGES = ['javascript', 'typescript', 'python'];
 
 const DEPENDENCY_CLASSIFIERS = [
   { name: 'react', label: 'React', category: 'framework' },
@@ -260,6 +261,39 @@ function classifyPackageDependencies(depsObj = {}, devDepsObj = {}) {
     tooling: Array.from(tooling.values()),
   };
 }
+
+function mergeFrameworkEvidence(frameworksMap, framework, evidence) {
+  const previous = frameworksMap.get(framework.name) || { ...framework, evidence: [] };
+  const evidenceList = previous.evidence || [];
+  if (!evidenceList.some((item) => item.type === evidence.type && item.path === evidence.path && item.package === evidence.package)) {
+    evidenceList.push(evidence);
+  }
+  const confidence = evidenceList.some((item) => item.confidence === 'high')
+    ? 'high'
+    : evidenceList.length > 0 ? 'medium' : 'low';
+  frameworksMap.set(framework.name, { ...framework, ...previous, evidence: evidenceList, confidence });
+}
+
+function parseRequirements(content) {
+  const dependencies = [];
+  for (const rawLine of String(content || '').split(/\r?\n/)) {
+    const line = rawLine.replace(/\s+#.*$/, '').trim();
+    if (!line || line.startsWith('#') || line.startsWith('-')) continue;
+    const match = /^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^\]]+\])?\s*(?:[<>=!~;@]|$)/.exec(line);
+    if (!match) continue;
+    dependencies.push(match[1].toLowerCase().replace(/_/g, '-'));
+  }
+  return dependencies;
+}
+
+const FRAMEWORK_SOURCE_EVIDENCE = [
+  { name: 'FastAPI', package: 'fastapi', patterns: [/\bfrom\s+fastapi\s+import\b/, /\bFastAPI\s*\(/] },
+  { name: 'Django', package: 'django', patterns: [/\bfrom\s+django\b/, /\bDJANGO_SETTINGS_MODULE\b/] },
+  { name: 'Flask', package: 'flask', patterns: [/\bfrom\s+flask\s+import\b/, /\bFlask\s*\(/] },
+  { name: 'React', package: 'react', patterns: [/\bfrom\s+['"]react['"]/, /\bReactDOM\./] },
+  { name: 'Next.js', package: 'next', patterns: [/\bfrom\s+['"]next\//] },
+  { name: 'Express', package: 'express', patterns: [/\bfrom\s+['"]express['"]/, /require\s*\(\s*['"]express['"]\s*\)/] },
+];
 
 function parsePyprojectToml(content) {
   const lines = String(content || '').split(/\r?\n/);
@@ -735,7 +769,11 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
 
   for (const m of manifests) {
     const classified = classifyPackageDependencies(m.raw.dependencies, m.raw.devDependencies);
-    for (const fw of classified.frameworks) frameworksMap.set(fw.name, fw);
+    for (const fw of classified.frameworks) {
+      mergeFrameworkEvidence(frameworksMap, fw, {
+        type: 'dependency', path: m.path, package: fw.package, confidence: 'high',
+      });
+    }
     for (const tl of classified.tooling) toolingMap.set(tl.name, tl);
 
     if (m.path === 'package.json' || !rootManifest) {
@@ -782,7 +820,11 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
         dir: path.posix.dirname(relPath),
         ...parsed,
       });
-      for (const fw of parsed.frameworks) frameworksMap.set(fw.name, fw);
+      for (const fw of parsed.frameworks) {
+        mergeFrameworkEvidence(frameworksMap, fw, {
+          type: 'dependency', path: relPath, package: fw.package, confidence: 'high',
+        });
+      }
       for (const tl of parsed.tooling) toolingMap.set(tl.name, tl);
       for (const dep of parsed.dependencies) {
         if (allDependencies.length < MAX_DEPENDENCIES_SUMMARY) {
@@ -802,6 +844,54 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
     }
   }
 
+  // requirements files are parsed as dependency declarations, never as prose.
+  const requirementsPaths = discoveredFiles
+    .map((f) => f.relativePath)
+    .filter((p) => /^requirements(?:[\w.-]*)\.txt$/i.test(path.posix.basename(p)) && !isExcludedPath(p))
+    .slice(0, 20);
+  for (const relPath of requirementsPaths) {
+    const read = await readSafeText(rootDir, relPath, MAX_MANIFEST_BYTES);
+    if (!read.ok) {
+      warnings.push(`Skipped ${relPath}: ${read.reason}`);
+      continue;
+    }
+    for (const dependency of parseRequirements(read.content)) {
+      const match = PYTHON_DEPENDENCY_CLASSIFIERS.find((item) => item.name === dependency);
+      if (match?.category === 'framework') {
+        mergeFrameworkEvidence(frameworksMap, { name: match.label, package: dependency, scope: 'runtime' }, {
+          type: 'dependency', path: relPath, package: dependency, confidence: 'high',
+        });
+      }
+    }
+  }
+
+  // Source and framework configuration are independent evidence channels.
+  // README and other documentation are intentionally not scanned here.
+  for (const file of discoveredFiles) {
+    const baseName = path.posix.basename(file.relativePath).toLowerCase();
+    const configMatches = [
+      { name: 'Django', package: 'django', paths: ['manage.py', 'wsgi.py', 'asgi.py', 'settings.py'] },
+      { name: 'Next.js', package: 'next', paths: ['next.config.js', 'next.config.mjs', 'next.config.ts'] },
+    ];
+    for (const candidate of configMatches) {
+      if (candidate.paths.includes(baseName)) {
+        mergeFrameworkEvidence(frameworksMap, { name: candidate.name, package: candidate.package, scope: 'configuration' }, {
+          type: 'configuration', path: file.relativePath, confidence: 'medium',
+        });
+      }
+    }
+    if (!['javascript', 'typescript', 'python'].includes(file.language)) continue;
+    const read = await readSafeText(rootDir, file.relativePath, MAX_MANIFEST_BYTES);
+    if (!read.ok) continue;
+    for (const candidate of FRAMEWORK_SOURCE_EVIDENCE) {
+      if (candidate.patterns.some((pattern) => pattern.test(read.content))) {
+        mergeFrameworkEvidence(frameworksMap, { name: candidate.name, package: candidate.package, scope: 'source' }, {
+          type: 'source', path: file.relativePath, confidence: 'high',
+        });
+      }
+    }
+  }
+
   // 3. Language summary from discovery
   const NON_CODE_LANGUAGES = new Set([
     'json',
@@ -816,10 +906,46 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
   const languages = Object.entries(langCounts)
     .sort(([, a], [, b]) => b - a)
     .map(([name, fileCount]) => ({ name, fileCount }));
-  const primaryLanguage =
-    languages.find((l) => !NON_CODE_LANGUAGES.has(l.name))?.name ||
-    languages[0]?.name ||
-    null;
+  const sourceInventory = session?.discovery?.sourceInventory || discoveredFiles
+    .filter((file) => !NON_CODE_LANGUAGES.has(file.language))
+    .map((file) => ({ relativePath: file.relativePath, language: file.language, excludedReason: null }));
+  const detectedCounts = new Map();
+  const eligibleCounts = new Map();
+  const excludedReasonsByLanguage = new Map();
+  for (const file of sourceInventory) {
+    detectedCounts.set(file.language, (detectedCounts.get(file.language) || 0) + 1);
+    const exclusionReason = file.excludedReason ||
+      (!AST_SUPPORTED_LANGUAGES.includes(file.language) ? 'unsupported_ast_language' : null);
+    if (file.excludedReason) {
+      // Generated and oversized files are not representative source inventory
+      // for primary-language selection.
+    } else {
+      eligibleCounts.set(file.language, (eligibleCounts.get(file.language) || 0) + 1);
+    }
+    if (exclusionReason) {
+      const reasons = excludedReasonsByLanguage.get(file.language) || new Map();
+      reasons.set(exclusionReason, (reasons.get(exclusionReason) || 0) + 1);
+      excludedReasonsByLanguage.set(file.language, reasons);
+    }
+  }
+  const detectedLanguages = Array.from(detectedCounts, ([name, fileCount]) => ({ name, fileCount }))
+    .sort((a, b) => b.fileCount - a.fileCount);
+  const primaryLanguage = Array.from(eligibleCounts)
+    .sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const analyzedCounts = new Map();
+  for (const file of analysisContext.parsedFiles || []) {
+    const lang = file.extension === '.py' || file.extension === '.pyi'
+      ? 'python'
+      : (file.extension === '.ts' || file.extension === '.tsx' ? 'typescript' : 'javascript');
+    analyzedCounts.set(lang, (analyzedCounts.get(lang) || 0) + 1);
+  }
+  const analyzedLanguages = Array.from(analyzedCounts, ([name, fileCount]) => ({ name, fileCount }))
+    .sort((a, b) => b.fileCount - a.fileCount || a.name.localeCompare(b.name));
+  const excludedLanguages = Array.from(excludedReasonsByLanguage, ([name, reasons]) => ({
+    name,
+    fileCount: Array.from(reasons.values()).reduce((total, count) => total + count, 0),
+    reasons: Array.from(reasons, ([reason, fileCount]) => ({ reason, fileCount })),
+  })).sort((a, b) => b.fileCount - a.fileCount);
 
   // 4. Workspace / monorepo detection (requires explicit workspace config)
   let workspacePatterns = [];
@@ -986,6 +1112,10 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
         : primaryPyManifest?.description || null,
     primaryLanguage,
     languages,
+    detectedLanguages,
+    supportedLanguages: AST_SUPPORTED_LANGUAGES,
+    analyzedLanguages,
+    excludedLanguages,
     frameworks: Array.from(frameworksMap.values()),
     tooling: Array.from(toolingMap.values()),
     packageManagers,

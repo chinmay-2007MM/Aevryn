@@ -327,6 +327,8 @@ function buildCompactPrompt(context, question, intent, memory) {
     };
     payload.architectureSignals = (context.architectureSignals || []).slice(0, 14);
     payload.crossLanguageLinks = (context.crossLanguageLinks || []).slice(0, 8);
+    payload.restApiLinks = (context.restApiLinks || []).slice(0, 10);
+    payload.unresolvedRestApiLinks = (context.unresolvedRestApiLinks || []).slice(0, 6);
     payload.unresolvedCrossLanguageOps = (context.unresolvedCrossLanguageOps || []).slice(0, 5);
     payload.matchedGraphNodes = context.matchedNodes;
     payload.matchedGraphEdges = context.matchedEdges;
@@ -369,6 +371,11 @@ function buildAllowedEvidenceLookup(context) {
   }
 
   for (const link of context.crossLanguageLinks || []) {
+    if (link.sourcePath && !isExcludedContextPath(link.sourcePath)) allowedFiles.add(link.sourcePath);
+    if (link.targetPath && !isExcludedContextPath(link.targetPath)) allowedFiles.add(link.targetPath);
+    if (link.targetHandlerPath && !isExcludedContextPath(link.targetHandlerPath)) allowedFiles.add(link.targetHandlerPath);
+  }
+  for (const link of context.restApiLinks || []) {
     if (link.sourcePath && !isExcludedContextPath(link.sourcePath)) allowedFiles.add(link.sourcePath);
     if (link.targetPath && !isExcludedContextPath(link.targetPath)) allowedFiles.add(link.targetPath);
   }
@@ -556,6 +563,12 @@ function buildDeterministicChatFallback(context, question, providerError, intent
   if (Array.isArray(profile.frameworks) && profile.frameworks.length > 0) {
     lines.push(`Frameworks detected: ${profile.frameworks.join(', ')}.`);
   }
+  for (const link of (context?.restApiLinks || []).slice(0, 5)) {
+    lines.push(`Static REST relationship: ${link.method} ${link.endpoint} -> ${link.framework} handler ${link.targetHandler || 'route'} (${link.resolutionStatus}) at ${link.targetPath}:${link.targetLine}.`);
+  }
+  for (const link of (context?.unresolvedRestApiLinks || []).slice(0, 3)) {
+    lines.push(`Unresolved REST call: ${link.method} ${link.endpoint || link.rawUrl || '<dynamic>'} at ${link.sourcePath}:${link.sourceLine} — ${link.reason}`);
+  }
 
   if (Array.isArray(profile.topLevelDirs) && profile.topLevelDirs.length > 0) {
     lines.push(`Main directories: ${profile.topLevelDirs.slice(0, 12).join(', ')}.`);
@@ -679,6 +692,8 @@ export async function askRepositoryAssistant(session, question, deps = {}) {
       context.matchingImpacts.length > 0 ||
       (context.architectureSignals?.length || 0) > 0 ||
       (context.crossLanguageLinks?.length || 0) > 0 ||
+      (context.restApiLinks?.length || 0) > 0 ||
+      (context.unresolvedRestApiLinks?.length || 0) > 0 ||
       hasProfileEvidence;
 
     if (!hasAnyEvidence) {
@@ -727,6 +742,8 @@ export async function askRepositoryAssistant(session, question, deps = {}) {
     matchedNodes: [],
     architectureSignals: [],
     crossLanguageLinks: [],
+    restApiLinks: [],
+    unresolvedRestApiLinks: [],
     sourceExcerpts: [],
     matchingTraces: [],
   };

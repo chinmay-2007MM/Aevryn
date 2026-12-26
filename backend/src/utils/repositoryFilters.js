@@ -38,6 +38,33 @@ export const SUPPORTED_EXTENSIONS = new Map([
   ['.md', 'markdown'],
 ]);
 
+// Source inventory is intentionally broader than the parsers. A recognized
+// extension can be inventoried even when RepoMind cannot analyze its syntax.
+export const SOURCE_EXTENSIONS = new Map([
+  ...SUPPORTED_EXTENSIONS,
+  ['.java', 'java'], ['.kt', 'kotlin'], ['.kts', 'kotlin'], ['.scala', 'scala'],
+  ['.go', 'go'], ['.rs', 'rust'], ['.c', 'c'], ['.h', 'c'], ['.cc', 'cpp'],
+  ['.cpp', 'cpp'], ['.cxx', 'cpp'], ['.hpp', 'cpp'], ['.cs', 'csharp'],
+  ['.rb', 'ruby'], ['.php', 'php'], ['.swift', 'swift'], ['.m', 'objective-c'],
+  ['.mm', 'objective-c++'], ['.sh', 'shell'], ['.bash', 'shell'], ['.r', 'r'],
+  ['.R', 'r'], ['.dart', 'dart'], ['.ex', 'elixir'], ['.exs', 'elixir'],
+  ['.lua', 'lua'], ['.pl', 'perl'], ['.sql', 'sql'], ['.vue', 'vue'],
+  ['.svelte', 'svelte'], ['.graphql', 'graphql'], ['.gql', 'graphql'],
+]);
+
+const NON_SOURCE_LANGUAGES = new Set(['json', 'toml', 'yaml', 'markdown', 'html', 'css', 'scss']);
+
+export function classifySourceFile(fileName) {
+  const ext = path.extname(fileName).toLowerCase();
+  const language = SOURCE_EXTENSIONS.get(ext);
+  return language ? { extension: ext, language, isSource: !NON_SOURCE_LANGUAGES.has(language) } : null;
+}
+
+export function isGeneratedSourceFile(fileName) {
+  return /(?:\.min|\.bundle|\.generated|\.g)\.(?:js|jsx|mjs|cjs|ts|tsx|py|java|go|rs)$/i.test(fileName) ||
+    /(?:^|[._-])generated(?:[._-]|$)/i.test(path.basename(fileName));
+}
+
 const SENSITIVE_FILENAMES = new Set([
   '.env',
   '.npmrc',
@@ -132,6 +159,9 @@ export function isBinaryOrMediaFile(fileName) {
 export function classifySupportedFile(fileName) {
   const ext = path.extname(fileName).toLowerCase();
   const language = SUPPORTED_EXTENSIONS.get(ext);
+  if (ext === '.txt' && /^requirements(?:[\w.-]*)\.txt$/i.test(path.basename(fileName))) {
+    return { extension: ext, language: 'manifest' };
+  }
   if (!language) {
     return null;
   }

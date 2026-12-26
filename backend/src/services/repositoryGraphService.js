@@ -5,8 +5,8 @@ import {
   buildModuleResolutionContext,
   resolveImportTarget,
 } from './dependencyResolverService.js';
-import { resolveMountedRoutes } from './routeAnalysisService.js';
 import { buildRepositoryProfile } from './repositoryProfileService.js';
+import { buildRestApiLinks } from './restApiLinkerService.js';
 import {
   discoverPythonSourceRoots,
   parsePythonSourceContent,
@@ -53,6 +53,7 @@ export async function analyzeRepositorySession(session, options = {}) {
   const unresolvedDependencies = [];
   const failedFiles = [];
   const parsedFiles = [];
+  const sourceContents = new Map();
   const architectureSignals = [];
 
   const addNode = (node) => {
@@ -120,6 +121,7 @@ export async function analyzeRepositorySession(session, options = {}) {
     }
 
     const isPython = PYTHON_EXTENSIONS.has(fileInfo.extension);
+    sourceContents.set(fileInfo.relativePath, content);
     const parsed = isPython
       ? parsePythonSourceContent(fileInfo.relativePath, content, fileInfo.extension)
       : sharedAst.parseSource(fileInfo.relativePath, content, fileInfo.extension);
@@ -162,70 +164,25 @@ export async function analyzeRepositorySession(session, options = {}) {
   throwIfAborted(signal);
   reportProgress('building_graph', totalCodeFiles);
 
-  const jsTsParsedFiles = parsedFiles.filter((pf) => !PYTHON_EXTENSIONS.has(pf.extension));
   const resolutionContext = await buildModuleResolutionContext({
     rootDir: session.tempDir,
     discoveredFileSet,
     profile,
   });
 
-  // Resolve mounted Express routes across JS/TS files once
-  const mountedRoutesByFile = new Map();
-  for (const route of resolveMountedRoutes(jsTsParsedFiles, discoveredFileSet, resolutionContext)) {
-    if (!mountedRoutesByFile.has(route.relativePath)) {
-      mountedRoutesByFile.set(route.relativePath, []);
-    }
-    mountedRoutesByFile.get(route.relativePath).push(route);
-  }
-
   // Discover Python source roots once per analysis for accurate internal import resolution
   const pythonSourceRoots = discoverPythonSourceRoots(discoveredFileSet);
-
-  // Also add Django URL patterns into mountedRoutesByFile (with simple include prefix composition)
-  const djangoIncludePrefixes = new Map(); // modulePath -> prefix
-  for (const pf of parsedFiles) {
-    if (!Array.isArray(pf.djangoUrls) || pf.djangoUrls.length === 0) continue;
-    for (const u of pf.djangoUrls) {
-      if (u.includeTarget) {
-        const resolvedInclude = resolvePythonImportTarget(
-          pf.relativePath,
-          u.includeTarget,
-          discoveredFileSet,
-          pythonSourceRoots
-        );
-        if (resolvedInclude.resolutionStatus === 'resolved' && resolvedInclude.targetPath) {
-          djangoIncludePrefixes.set(
-            resolvedInclude.targetPath,
-            u.path.replace(/\/+$/, '')
-          );
-        }
-      }
-    }
-  }
-  for (const pf of parsedFiles) {
-    if (!Array.isArray(pf.djangoUrls) || pf.djangoUrls.length === 0) continue;
-    const prefix = djangoIncludePrefixes.get(pf.relativePath) || '';
-    const list = [];
-    for (const u of pf.djangoUrls) {
-      if (u.includeTarget) continue;
-      const localPath = u.path || '/';
-      const fullPath = `${prefix}${localPath.startsWith('/') ? localPath : `/${localPath}`}`.replace(/\/+/g, '/');
-      list.push({
-        method: u.method || 'ANY',
-        path: fullPath,
-        localPath,
-        prefix,
-        mountChain: prefix ? [{ prefix, source: 'django_include' }] : [],
-        handlerName: u.handlerName,
-        objectName: 'django.urls.path',
-        relativePath: pf.relativePath,
-        line: u.line,
-        resolutionStatus: 'resolved',
-      });
-    }
-    if (list.length > 0) {
-      mountedRoutesByFile.set(pf.relativePath, list);
-    }
+  const restApiLinks = await buildRestApiLinks({
+    parsedFiles,
+    rootDir: session.tempDir,
+    discoveredFileSet,
+    resolutionContext,
+    sourceContents,
+  });
+  const mountedRoutesByFile = new Map();
+  for (const route of restApiLinks.routes) {
+    if (!mountedRoutesByFile.has(route.relativePath)) mountedRoutesByFile.set(route.relativePath, []);
+    mountedRoutesByFile.get(route.relativePath).push(route);
   }
 
   // Index functions & components by name for static call/render resolution
@@ -410,7 +367,7 @@ export async function analyzeRepositorySession(session, options = {}) {
         label: routeLabel,
         relativePath: relPath,
         startLine: route.line,
-        endLine: route.line,
+        endLine: route.lineEnd || route.line,
         metadata: {
           method: route.method,
           path: route.path,
@@ -418,6 +375,9 @@ export async function analyzeRepositorySession(session, options = {}) {
           mountPrefix: route.prefix || '',
           mountChain: route.mountChain || [],
           handlerName: route.handlerName,
+          handlerTargetPath: route.handlerTargetPath || relPath,
+          handlerLine: route.handlerLine || null,
+          framework: route.framework || null,
           resolutionStatus: route.resolutionStatus,
         },
       });
@@ -431,6 +391,24 @@ export async function analyzeRepositorySession(session, options = {}) {
         evidence: `${route.objectName}.${route.method.toLowerCase()}`,
         resolutionStatus: route.resolutionStatus,
       });
+      const handlerName = String(route.handlerName || '').split('.').at(-1);
+      const handlerFile = parsedFiles.find((item) => item.relativePath === (route.handlerTargetPath || relPath)) || parsed;
+      const localHandler = handlerFile.functions.find((fn) => fn.name === handlerName);
+      if (localHandler) {
+        const handlerId = `fn:${handlerFile.relativePath}:${localHandler.name}:${localHandler.startLine}`;
+        addEdge({
+          id: `edge:ROUTE_DISPATCHES_TO:${routeId}->${handlerId}`,
+          source: routeId,
+          target: handlerId,
+          type: 'ROUTE_DISPATCHES_TO',
+          sourcePath: relPath,
+          line: route.line,
+          targetPath: handlerFile.relativePath,
+          targetLine: route.handlerLine || localHandler.startLine,
+          evidence: `Static route handler ${route.handlerName}`,
+          resolutionStatus: 'resolved',
+        });
+      }
     }
 
     // Imports & Dependencies (JS/TS alias/baseUrl/workspace + Python module resolution)
@@ -551,6 +529,67 @@ export async function analyzeRepositorySession(session, options = {}) {
     });
   }
 
+  const restLinkByCallId = new Map(restApiLinks.links.map((link) => [link.sourceCallId, link]));
+  for (const call of restApiLinks.calls) {
+    const matchingLink = restLinkByCallId.get(call.id);
+    const callNodeId = call.id;
+    addNode({
+      id: callNodeId,
+      type: 'api_call',
+      label: `${call.method} ${call.endpoint || '<dynamic>'}`,
+      relativePath: call.sourcePath,
+      startLine: call.sourceLine,
+      endLine: call.sourceEndLine,
+      metadata: {
+        method: call.method,
+        endpoint: call.endpoint,
+        rawUrl: call.rawUrl,
+        client: call.client,
+        caller: call.caller,
+        resolutionStatus: call.resolutionStatus,
+        linkStatus: matchingLink?.resolutionStatus || 'unresolved',
+      },
+    });
+    const owner = parsedFiles.find((pf) => pf.relativePath === call.sourcePath);
+    const ownerSymbol = owner && [...owner.components, ...owner.functions]
+      .find((symbol) => symbol.name === call.caller);
+    const ownerId = ownerSymbol
+      ? `${ownerSymbol.kind === 'component' || owner.components.includes(ownerSymbol) ? 'comp' : 'fn'}:${call.sourcePath}:${ownerSymbol.name}:${ownerSymbol.startLine}`
+      : `file:${call.sourcePath}`;
+    addEdge({
+      id: `edge:ISSUES_REQUEST:${ownerId}->${callNodeId}`,
+      source: ownerId,
+      target: callNodeId,
+      type: 'ISSUES_REQUEST',
+      sourcePath: call.sourcePath,
+      line: call.sourceLine,
+      evidence: `${call.client} ${call.method} request`,
+      resolutionStatus: call.resolutionStatus === 'resolved' ? 'resolved' : 'unresolved',
+    });
+  }
+  for (const link of restApiLinks.links) {
+    if (!nodesMap.has(link.sourceCallId) || !nodesMap.has(link.targetRouteId)) continue;
+    addEdge({
+      id: `edge:REST_CALLS:${link.sourceCallId}->${link.targetRouteId}`,
+      source: link.sourceCallId,
+      target: link.targetRouteId,
+      type: 'REST_CALLS',
+      sourcePath: link.sourcePath,
+      line: link.sourceLine,
+      targetPath: link.targetPath,
+      targetLine: link.targetLine,
+      evidence: link.evidence,
+      resolutionEvidence: link.provenance,
+      resolutionStatus: link.resolutionStatus,
+      confidence: link.confidence,
+      method: link.method,
+      endpoint: link.endpoint,
+      framework: link.framework,
+      mountChain: link.mountChain,
+      openApiOperationIds: link.openApiOperationIds,
+    });
+  }
+
   const nodes = Array.from(nodesMap.values());
   const edges = Array.from(edgesMap.values());
 
@@ -581,6 +620,7 @@ export async function analyzeRepositorySession(session, options = {}) {
     architectureSignalCount: architectureSignals.length,
     crossLanguageEdgesCount: crossLanguage.links.length,
     crossLanguageCapabilities: crossLanguage.capabilities,
+    restApiLinksCount: restApiLinks.links.length,
     profile,
   };
 
@@ -593,6 +633,7 @@ export async function analyzeRepositorySession(session, options = {}) {
     parsedFiles,
     architectureSignals,
     crossLanguageLinks: crossLanguage,
+    restApiLinks,
     profile,
     resolutionContext,
     graph,

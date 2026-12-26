@@ -53,6 +53,12 @@ const TYPE_STYLES = {
     icon: Globe,
     label: 'route',
   },
+  api_call: {
+    border: 'border-cyan-400/45',
+    badge: 'text-cyan-300 bg-cyan-500/15',
+    icon: Globe,
+    label: 'api call',
+  },
   external_package: {
     border: 'border-zinc-600/50',
     badge: 'text-zinc-400 bg-zinc-700/30',
@@ -84,6 +90,12 @@ export default function ArchitectureNode({ data, selected }) {
   }
   if (data.metadata?.handlerName) {
     rows.push({ key: 'handler', value: data.metadata.handlerName });
+  }
+  if (data.type === 'api_call' && data.metadata?.client) {
+    rows.push({ key: 'client', value: data.metadata.client });
+  }
+  if (data.type === 'api_call' && data.metadata?.linkStatus) {
+    rows.push({ key: 'link', value: data.metadata.linkStatus });
   }
   if (data.metadata?.methods?.length > 0) {
     rows.push({ key: 'methods', value: `${data.metadata.methods.length} methods` });

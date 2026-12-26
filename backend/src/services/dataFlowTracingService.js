@@ -251,8 +251,29 @@ export function traceRepositoryDataFlow(session, query) {
   const importLookupByFile = new Map();
   const resolutionContext = session.resolutionContext || null;
 
-  const allRoutes = resolveMountedRoutes(parsedFiles, discoveredFileSet, resolutionContext);
+  const allRoutes = Array.isArray(session.restApiLinks?.routes)
+    ? session.restApiLinks.routes
+    : resolveMountedRoutes(parsedFiles, discoveredFileSet, resolutionContext);
   const allApiCalls = [];
+  const restCallsByLocation = new Map();
+  const restLinksByLocation = new Map();
+  for (const link of session.restApiLinks?.links || []) {
+    restLinksByLocation.set(`${link.sourcePath}:${link.sourceLine}`, link);
+  }
+  for (const candidate of session.restApiLinks?.calls || []) {
+    const key = `${candidate.sourcePath}:${candidate.sourceLine}`;
+    if (!restCallsByLocation.has(key)) restCallsByLocation.set(key, {
+      client: candidate.client,
+      method: candidate.method,
+      rawUrl: candidate.rawUrl,
+      urlPath: candidate.endpoint,
+      resolved: candidate.resolutionStatus !== 'dynamic',
+      resolutionStatus: candidate.resolutionStatus,
+      caller: candidate.caller,
+      relativePath: candidate.sourcePath,
+      line: candidate.sourceLine,
+    });
+  }
   const allDbCalls = [];
   const limitations = [];
 
@@ -263,9 +284,11 @@ export function traceRepositoryDataFlow(session, query) {
     );
 
     for (const call of pf.calls) {
-      const apiCall = detectApiCall(call, pf.relativePath);
+      const apiCall = restCallsByLocation.get(`${pf.relativePath}:${call.line}`) || detectApiCall(call, pf.relativePath);
       if (apiCall) {
         allApiCalls.push(apiCall);
+        const key = `${pf.relativePath}:${call.line}`;
+        if (!restCallsByLocation.has(key)) restCallsByLocation.set(key, apiCall);
         if (!apiCall.resolved) {
           limitations.push(
             `Dynamic API URL at ${pf.relativePath}:${apiCall.line} (${apiCall.client}) cannot be statically resolved.`
@@ -526,7 +549,7 @@ export function traceRepositoryDataFlow(session, query) {
 
       for (const call of callsInScope) {
         // 3a. API client call (fetch / axios)
-        const apiCall = detectApiCall(call, pf.relativePath);
+        const apiCall = restCallsByLocation.get(`${pf.relativePath}:${call.line}`) || detectApiCall(call, pf.relativePath);
         if (apiCall) {
           const apiKey = `api:${pf.relativePath}:${apiCall.line}`;
           if (!visitedKeys.has(apiKey)) {
@@ -540,22 +563,27 @@ export function traceRepositoryDataFlow(session, query) {
               startLine: apiCall.line,
               endLine: apiCall.line,
               operationType: 'api_call',
-              relationType: apiCall.resolved ? 'DIRECT' : 'UNRESOLVED',
-              confidence: apiCall.resolved ? 'high' : 'low',
+              relationType: !apiCall.resolved ? 'UNRESOLVED' : apiCall.resolutionStatus === 'partial' ? 'INFERRED' : 'DIRECT',
+              confidence: !apiCall.resolved ? 'low' : apiCall.resolutionStatus === 'partial' ? 'medium' : 'high',
               evidence: apiCall.resolved
                 ? `${apiCall.client} ${apiCall.method} "${apiCall.urlPath}" at ${pf.relativePath}:${apiCall.line}`
                 : `${apiCall.client} call with dynamic URL at ${pf.relativePath}:${apiCall.line}`,
             };
 
             if (apiCall.resolved) {
-              const matchingRoute = allRoutes.find(
+              const restLink = restLinksByLocation.get(`${pf.relativePath}:${apiCall.line}`);
+              const candidateRoutes = allRoutes.filter(
                 (r) =>
                   r.method === apiCall.method &&
                   (r.fullPath === apiCall.urlPath || r.path === apiCall.urlPath)
               );
+              const matchingRoute = restLink
+                ? allRoutes.find((route) => route.relativePath === restLink.targetPath && route.line === restLink.targetLine)
+                : candidateRoutes.length === 1 ? candidateRoutes[0] : null;
 
               if (matchingRoute) {
-                const isExact = matchingRoute.fullPath === apiCall.urlPath;
+                const isExact = restLink?.resolutionStatus === 'confirmed' ||
+                  (!restLink && matchingRoute.fullPath === apiCall.urlPath);
                 const routeKey = `route:${matchingRoute.relativePath}:${matchingRoute.line}`;
                 if (!nextVisited.has(routeKey)) {
                   nextVisited.add(routeKey);
@@ -573,8 +601,8 @@ export function traceRepositoryDataFlow(session, query) {
                         relationType: isExact ? 'DIRECT' : 'INFERRED',
                         confidence: isExact ? 'high' : 'medium',
                         evidence: isExact
-                          ? `Matched Express route ${matchingRoute.method} ${matchingRoute.fullPath} at ${matchingRoute.relativePath}:${matchingRoute.line}`
-                          : `Inferred Express route match ${matchingRoute.method} ${matchingRoute.path} at ${matchingRoute.relativePath}:${matchingRoute.line}`,
+                          ? `Matched ${matchingRoute.framework || 'Express'} route ${matchingRoute.method} ${matchingRoute.fullPath || matchingRoute.path} at ${matchingRoute.relativePath}:${matchingRoute.line}`
+                          : `Inferred ${matchingRoute.framework || 'Express'} route match ${matchingRoute.method} ${matchingRoute.fullPath || matchingRoute.path} at ${matchingRoute.relativePath}:${matchingRoute.line}`,
                       },
                     ],
                     nextVisited,

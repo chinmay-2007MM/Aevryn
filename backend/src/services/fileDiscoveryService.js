@@ -4,6 +4,8 @@ import { env } from '../config/env.js';
 import { SecurityValidationError } from '../utils/pathSecurity.js';
 import {
   classifySupportedFile,
+  classifySourceFile,
+  isGeneratedSourceFile,
   isBinaryOrMediaFile,
   isExcludedDirectory,
   isSensitiveFile,
@@ -30,9 +32,11 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
     binaryOrMedia: 0,
     unsupportedLanguage: 0,
     oversizedFile: 0,
+    generatedFile: 0,
   };
   const unsupportedExtCounts = {};
   const languages = {};
+  const sourceInventory = [];
   const files = [];
 
   async function walk(currentDir) {
@@ -83,6 +87,22 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
       }
 
       const classification = classifySupportedFile(entry.name);
+      const sourceClassification = classifySourceFile(entry.name);
+      if (sourceClassification?.isSource) {
+        const relativePath = path.relative(rootDir, fullPath).split(path.sep).join('/');
+        const generated = isGeneratedSourceFile(entry.name) || /(^|\/)(generated|gen|\.generated)(\/|$)/i.test(relativePath);
+        sourceInventory.push({
+          relativePath,
+          extension: sourceClassification.extension,
+          language: sourceClassification.language,
+          excludedReason: generated ? 'generated_file' : null,
+        });
+        if (generated) {
+          excludedFiles += 1;
+          excludedBreakdown.generatedFile += 1;
+          continue;
+        }
+      }
       if (!classification) {
         excludedFiles += 1;
         excludedBreakdown.unsupportedLanguage += 1;
@@ -93,6 +113,8 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
 
       const stat = await fs.stat(fullPath);
       if (stat.size > maxFileSizeBytes) {
+        const inventoryEntry = sourceInventory.find((f) => f.relativePath === path.relative(rootDir, fullPath).split(path.sep).join('/'));
+        if (inventoryEntry) inventoryEntry.excludedReason = 'oversized_file';
         excludedFiles += 1;
         excludedBreakdown.oversizedFile += 1;
         continue;
@@ -100,7 +122,9 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
 
       const relativePath = path.relative(rootDir, fullPath).split(path.sep).join('/');
       supportedFiles += 1;
-      languages[classification.language] = (languages[classification.language] || 0) + 1;
+      if (classification.language !== 'manifest') {
+        languages[classification.language] = (languages[classification.language] || 0) + 1;
+      }
 
       files.push({
         relativePath,
@@ -127,6 +151,7 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
     excludedBreakdown,
     unsupportedExtensions,
     languages,
+    sourceInventory,
     files,
   };
 }

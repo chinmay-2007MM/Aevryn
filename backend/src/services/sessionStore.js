@@ -114,6 +114,7 @@ export function saveAnalysisToSession(
     parsedFiles,
     architectureSignals,
     crossLanguageLinks,
+    restApiLinks,
     graph,
     profile,
     resolutionContext,
@@ -134,6 +135,7 @@ export function saveAnalysisToSession(
   session.resolutionContext = resolutionContext || null;
   session.architectureSignals = Array.isArray(architectureSignals) ? architectureSignals : [];
   session.crossLanguageLinks = crossLanguageLinks || { links: [], unresolvedOperations: [], capabilities: {} };
+  session.restApiLinks = restApiLinks || { links: [], unresolved: [], capabilities: {} };
   session.graph = graph;
   session.parsedFiles = parsedFiles || [];
   touchSession(session);

@@ -750,6 +750,37 @@ export async function retrieveRepositoryContext(session, question, options = {})
     .slice(0, 10);
   const relevantCrossLinks = scoredCrossLinks.map((item) => item.link);
 
+  const allRestLinks = session?.restApiLinks?.links || [];
+  const flowQuestion = questionIntent.categories.includes('frontend_backend_flow') ||
+    questionIntent.categories.includes('api_routing') || questionIntent.categories.includes('bug_investigation');
+  const relevantRestApiLinks = allRestLinks
+    .map((link) => ({
+      link,
+      score: scoreFn(`${link.method} ${link.endpoint} ${link.targetHandler || ''} ${link.sourceCaller || ''} ${link.sourcePath} ${link.targetPath} ${link.targetHandlerPath || ''}`, effectiveTokens),
+    }))
+    .filter(({ score }) => score > 0 || flowQuestion)
+    .sort((a, b) => b.score - a.score || Number(b.link.resolutionStatus === 'confirmed') - Number(a.link.resolutionStatus === 'confirmed'))
+    .slice(0, 10)
+    .map(({ link }) => link);
+  const unresolvedRestApiLinks = (session?.restApiLinks?.unresolved || [])
+    .filter((link) => scoreFn(`${link.method} ${link.endpoint || link.rawUrl || ''} ${link.sourcePath}`, effectiveTokens) > 0 || flowQuestion)
+    .slice(0, 10);
+  for (const link of relevantRestApiLinks) {
+    for (const [filePath, line] of [
+      [link.sourcePath, link.sourceLine],
+      [link.targetPath, link.targetLine],
+      [link.targetHandlerPath, link.targetHandlerLine],
+    ]) {
+      if (!filePath || isExcludedContextPath(filePath)) continue;
+      fileScoreMap.set(filePath, (fileScoreMap.get(filePath) || 0) + 32);
+      recordFileReason(filePath, `rest_api_link:${link.resolutionStatus}`);
+      if (line) {
+        if (!focusLinesByFile.has(filePath)) focusLinesByFile.set(filePath, []);
+        focusLinesByFile.get(filePath).push({ startLine: line, endLine: line, priority: 82 });
+      }
+    }
+  }
+
   for (const { link, score } of scoredCrossLinks) {
     const linkBoost = precisionMode ? Math.min(48, 12 + score) : 26;
     if (link.sourcePath && !isExcludedContextPath(link.sourcePath)) {
@@ -967,6 +998,8 @@ export async function retrieveRepositoryContext(session, question, options = {})
     questionIntent,
     architectureSignals: selectedSignals,
     crossLanguageLinks: relevantCrossLinks,
+    restApiLinks: relevantRestApiLinks,
+    unresolvedRestApiLinks,
     unresolvedCrossLanguageOps: (session?.crossLanguageLinks?.unresolvedOperations || []).slice(0, 8),
     matchedNodes: selectedNodes,
     matchedEdges: selectedEdges,

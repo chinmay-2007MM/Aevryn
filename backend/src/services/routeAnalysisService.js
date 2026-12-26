@@ -78,6 +78,7 @@ export function extractRoutesFromParsedFile(parsedFile) {
       objectName: call.objectName,
       relativePath: parsedFile.relativePath,
       line: call.line,
+      lineEnd: call.endLine || call.line,
       resolutionStatus: isResolved ? 'resolved' : 'unresolved',
     });
   }

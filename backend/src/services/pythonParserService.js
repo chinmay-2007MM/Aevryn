@@ -17,6 +17,46 @@ const DJANGO_VIEW_BASES = new Set([
   'TemplateView',
   'GraphQLView',
 ]);
+const NON_CALL_KEYWORDS = new Set(['if', 'for', 'while', 'with', 'except', 'assert', 'return']);
+
+function maskPythonStrings(line) {
+  const chars = [...line];
+  let quote = null;
+  let triple = false;
+  for (let i = 0; i < chars.length; i += 1) {
+    if (!quote) {
+      if (chars[i] === '#') {
+        for (let j = i; j < chars.length; j += 1) chars[j] = ' ';
+        break;
+      }
+      if (chars[i] === '\'' || chars[i] === '"') {
+        quote = chars[i];
+        triple = chars[i + 1] === quote && chars[i + 2] === quote;
+        const count = triple ? 3 : 1;
+        for (let j = i; j < Math.min(chars.length, i + count); j += 1) chars[j] = ' ';
+        if (triple) i += 2;
+      }
+      continue;
+    }
+    if (chars[i] === '\\') {
+      chars[i] = ' ';
+      if (i + 1 < chars.length) chars[++i] = ' ';
+      continue;
+    }
+    if (triple && chars[i] === quote && chars[i + 1] === quote && chars[i + 2] === quote) {
+      chars[i] = chars[i + 1] = chars[i + 2] = ' ';
+      i += 2;
+      quote = null;
+      triple = false;
+    } else if (!triple && chars[i] === quote) {
+      chars[i] = ' ';
+      quote = null;
+    } else {
+      chars[i] = ' ';
+    }
+  }
+  return chars.join('');
+}
 
 function countIndent(line) {
   let indent = 0;
@@ -80,6 +120,7 @@ export function parsePythonSourceContent(relativePath, content, extension = '.py
 
     let pendingDecorators = [];
     let currentClass = null;
+    let currentFunction = null;
     let inTripleQuote = false;
     let tripleQuoteChar = '';
 
@@ -116,6 +157,7 @@ export function parsePythonSourceContent(relativePath, content, extension = '.py
       if (currentClass && indent <= currentClass.indent) {
         currentClass = null;
       }
+      if (currentFunction && indent <= currentFunction.indent) currentFunction = null;
 
       // Collect decorators
       if (trimmed.startsWith('@')) {
@@ -266,6 +308,7 @@ export function parsePythonSourceContent(relativePath, content, extension = '.py
             djangoViews.push({ name, kind: 'function', decorators, line: lineNo });
           }
         }
+        currentFunction = { name: currentClass && indent > currentClass.indent ? `${currentClass.obj.name}.${name}` : name, indent };
         continue;
       }
 
@@ -302,6 +345,32 @@ export function parsePythonSourceContent(relativePath, content, extension = '.py
         });
         pendingDecorators = [];
         continue;
+      }
+
+      const codeLine = maskPythonStrings(line);
+      const callRe = /\b(?:(\w+)\.)?(\w+)\s*\(/g;
+      let callMatch;
+      while ((callMatch = callRe.exec(codeLine)) !== null) {
+        const objectName = callMatch[1] || null;
+        const methodName = callMatch[2];
+        if (NON_CALL_KEYWORDS.has(methodName)) continue;
+        const open = codeLine.indexOf('(', callMatch.index);
+        let depth = 0;
+        let end = open;
+        for (; end < codeLine.length; end += 1) {
+          if (codeLine[end] === '(') depth += 1;
+          else if (codeLine[end] === ')' && --depth === 0) break;
+        }
+        const argText = codeLine.slice(open + 1, end).trim();
+        calls.push({
+          caller: currentFunction?.name || '<module>',
+          callee: objectName ? `${objectName}.${methodName}` : methodName,
+          objectName,
+          methodName,
+          line: lineNo,
+          argsPreview: [argText.slice(0, 100)],
+          rawArgs: argText ? [{ text: argText, literalValue: null }] : [],
+        });
       }
 
       // Clear decorators if a non-def/class statement is encountered

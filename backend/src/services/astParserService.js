@@ -273,6 +273,7 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
         objectName: null,
         methodName: exprText,
         line,
+        endLine: callExpr.getEndLineNumber(),
         argsPreview: args.slice(0, 2).map((a) => a.getText().slice(0, 60)),
         rawArgs: args.map((a) => ({
           kind: a.getKind(),
@@ -293,6 +294,7 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
         objectName,
         methodName,
         line,
+        endLine: callExpr.getEndLineNumber(),
         argsPreview: args.slice(0, 2).map((a) => a.getText().slice(0, 60)),
         rawArgs: args.map((a) => ({
           kind: a.getKind(),

@@ -1107,6 +1107,8 @@ export async function investigateRepositoryBug(session, input = {}, deps = {}) {
       repositoryProfile: context.repository.profile,
       executionPaths,
       crossLanguageLinks: (context.crossLanguageLinks || []).slice(0, 10),
+      restApiLinks: (context.restApiLinks || []).slice(0, 10),
+      unresolvedRestApiLinks: (context.unresolvedRestApiLinks || []).slice(0, 8),
       unresolvedCrossLanguageOps: (context.unresolvedCrossLanguageOps || []).slice(0, 6),
       architectureSignals: (context.architectureSignals || []).slice(0, 14),
       matchingTraces: (context.matchingTraces || []).slice(0, 2),
