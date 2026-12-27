@@ -4,22 +4,22 @@ export default function AboutPage({ health, onNavigate }) {
   return (
     <section className="animate-fade-up mx-auto max-w-7xl px-6 py-16">
       <div className="liquid-glass rounded-3xl p-8 md:p-12">
-        <span className="font-mono text-xs tracking-widest text-[#B8F227] uppercase">
+        <span className="font-mono text-xs tracking-widest text-violet-300 uppercase">
           System Architecture & Security
         </span>
         <h1 className="mt-3 font-display text-4xl font-bold text-white md:text-5xl">
           Deterministic Intelligence. Human-Approved Releases.
         </h1>
         <p className="mt-4 max-w-3xl text-base leading-relaxed text-zinc-300">
-          RepoMind AI never guesses architecture or executes uploaded code. Every dependency,
+          Aevryn never guesses architecture or executes uploaded code. Every dependency,
           execution trace, and impact score is derived from static AST parsing via{' '}
-          <code className="text-[#B8F227]">ts-morph</code>, while every Flagsmith change requires
+          <code className="text-violet-300">ts-morph</code>, while every Flagsmith change requires
           a 256-bit single-use approval token and read-after-write verification.
         </p>
 
         <div className="mt-10 grid gap-5 md:grid-cols-3">
-          <div className="rounded-2xl border border-white/10 bg-black/40 p-6">
-            <Cpu className="h-5 w-5 text-[#B8F227]" />
+          <div className="rounded-2xl border border-violet-300/15 bg-[#0c0a20]/80 p-6">
+            <Cpu className="h-5 w-5 text-violet-400" />
             <h3 className="mt-4 font-display text-lg font-semibold text-white">
               Static AST Engine
             </h3>
@@ -28,8 +28,8 @@ export default function AboutPage({ health, onNavigate }) {
               imports, exports, functions, classes, components, and Express routes.
             </p>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-black/40 p-6">
-            <Lock className="h-5 w-5 text-[#B8F227]" />
+          <div className="rounded-2xl border border-violet-300/15 bg-[#0c0a20]/80 p-6">
+            <Lock className="h-5 w-5 text-sky-400" />
             <h3 className="mt-4 font-display text-lg font-semibold text-white">
               Security Boundaries
             </h3>
@@ -38,8 +38,8 @@ export default function AboutPage({ health, onNavigate }) {
               secrets/binaries, and backend-only Flagsmith Management API credentials.
             </p>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-black/40 p-6">
-            <ShieldCheck className="h-5 w-5 text-[#B8F227]" />
+          <div className="rounded-2xl border border-violet-300/15 bg-[#0c0a20]/80 p-6">
+            <ShieldCheck className="h-5 w-5 text-indigo-400" />
             <h3 className="mt-4 font-display text-lg font-semibold text-white">
               Live Telemetry
             </h3>
@@ -58,7 +58,7 @@ export default function AboutPage({ health, onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8F227] px-6 py-3 font-mono text-xs font-bold text-black hover:bg-[#c8fa48] cursor-pointer"
+            className="aevryn-btn-primary inline-flex items-center gap-2 rounded-full px-6 py-3 font-mono text-xs font-bold text-white cursor-pointer"
           >
             Go to Repository Workspace
             <ArrowRight className="h-4 w-4" />

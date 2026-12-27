@@ -111,32 +111,32 @@ export default function LandingPage({ onNavigate }) {
       {/* 1. HERO SECTION (Dark WebGL Shader + 3-Tile Triptych + Bold Headline) */}
       <section className="relative mx-auto max-w-7xl px-6 pt-14 pb-24 text-center md:pt-20 md:pb-32">
         {/* 3-Tile Visual Triptych */}
-        <div className="mx-auto grid max-w-3xl grid-cols-3 gap-4 sm:gap-5">
+      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
           {[
-            { label: '01 · AST GRAPH', title: 'Structure', accent: 'from-[#B8F227]/30 to-zinc-900/90' },
-            { label: '02 · TRACE', title: 'Execution', accent: 'from-emerald-400/25 to-zinc-900/90' },
-            { label: '03 · PREDICT', title: 'Impact', accent: 'from-[#B8F227]/25 to-zinc-900/90' },
+            { label: '01 · AST GRAPH', title: 'Structure', accent: 'from-violet-500/35 via-indigo-900/40 to-[#0d0a1f]/90' },
+            { label: '02 · TRACE', title: 'Execution', accent: 'from-sky-500/30 via-indigo-900/40 to-[#0d0a1f]/90' },
+            { label: '03 · PREDICT', title: 'Impact', accent: 'from-fuchsia-500/30 via-violet-900/40 to-[#0d0a1f]/90' },
           ].map((tile) => (
             <button
               key={tile.label}
               type="button"
               onClick={() => onNavigate('workspace')}
-              className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br ${tile.accent} p-4 text-left backdrop-blur-md transition duration-300 hover:-translate-y-1 hover:border-[#B8F227]/60 cursor-pointer`}
+              className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border border-violet-300/20 bg-gradient-to-br ${tile.accent} p-4 text-left backdrop-blur-md transition duration-300 hover:-translate-y-1 hover:border-violet-400/65 hover:shadow-[0_18px_40px_-16px_rgba(139,92,246,0.55)] cursor-pointer`}
             >
-              <div className="font-mono text-[9px] tracking-widest text-[#B8F227] uppercase">
+              <div className="font-mono text-[9px] tracking-widest text-violet-300 uppercase">
                 {tile.label}
               </div>
               <div className="mt-2 font-display text-lg font-semibold text-white sm:text-xl">
                 {tile.title}
               </div>
-              <ArrowUpRight className="absolute right-3 bottom-3 h-4 w-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#B8F227]" />
+              <ArrowUpRight className="absolute right-3 bottom-3 h-4 w-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-sky-300" />
             </button>
           ))}
         </div>
 
-        <h1 className="mx-auto mt-12 max-w-5xl font-display text-5xl leading-[0.98] font-bold tracking-tight text-white sm:text-6xl md:text-7xl">
+        <h1 className="mx-auto mt-12 max-w-5xl font-display text-5xl leading-[0.98] font-extrabold tracking-tight text-white sm:text-6xl md:text-7xl">
           CODEBASE INTELLIGENCE{' '}
-          <span className="text-[#B8F227]">BUILT TO SHIP.</span>
+          <span className="aevryn-gradient-text">BUILT TO SHIP.</span>
         </h1>
 
         <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-zinc-300 sm:text-lg">
@@ -148,7 +148,7 @@ export default function LandingPage({ onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
-            className="inline-flex items-center gap-2.5 rounded-full bg-[#B8F227] px-7 py-3.5 font-mono text-xs font-bold tracking-wide text-black transition hover:scale-[1.02] hover:bg-[#c8fa48] cursor-pointer"
+            className="aevryn-btn-primary inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 font-mono text-xs font-bold tracking-wide text-white transition hover:scale-[1.02] cursor-pointer"
           >
             Analyze a Repository
             <ArrowUpRight className="h-4 w-4" />
@@ -156,22 +156,22 @@ export default function LandingPage({ onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('release')}
-            className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.05] px-6 py-3.5 font-mono text-xs font-medium text-white backdrop-blur-md transition hover:border-white/40 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full border border-violet-300/25 bg-violet-500/[0.08] px-6 py-3.5 font-mono text-xs font-medium text-white backdrop-blur-md transition hover:border-violet-300/50 cursor-pointer"
           >
-            <ShieldCheck className="h-4 w-4 text-[#B8F227]" />
+            <ShieldCheck className="h-4 w-4 text-violet-300" />
             Flagsmith Release Center
           </button>
         </div>
       </section>
 
       {/* 2. ABOUT / FLOATING STAGGERED PILLS SECTION (Dark Editorial) */}
-      <section className="overflow-hidden border-t border-white/[0.08] bg-[#060708]/90 py-24 backdrop-blur-md">
+      <section className="overflow-hidden border-t border-violet-300/[0.1] bg-[#08061a]/90 py-24 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-6">
-          <span className="font-mono text-xs tracking-widest text-[#B8F227] uppercase">
-            About RepoMind
+          <span className="font-mono text-xs tracking-widest text-violet-300 uppercase">
+            About Aevryn
           </span>
           <h2 className="mt-4 max-w-4xl font-display text-2xl leading-snug font-medium text-zinc-200 sm:text-4xl">
-            <strong className="text-white">REPOMIND AI</strong> builds a deterministic map of your
+            <strong className="aevryn-gradient-text font-extrabold">AEVRYN</strong> builds a deterministic map of your
             codebase — uniting static AST analysis, execution tracing, impact prediction, and
             human-approved feature releases.
           </h2>
@@ -184,8 +184,8 @@ export default function LandingPage({ onNavigate }) {
                 key={idx}
                 className={`inline-flex items-center gap-2 rounded-full px-6 py-3 font-mono text-xs font-semibold whitespace-nowrap ${
                   item.accent
-                    ? 'bg-[#B8F227] text-black'
-                    : 'border border-white/12 bg-white/[0.04] text-zinc-300'
+                    ? 'aevryn-btn-primary text-white'
+                    : 'border border-violet-300/15 bg-white/[0.04] text-zinc-200'
                 }`}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -200,8 +200,8 @@ export default function LandingPage({ onNavigate }) {
                 key={idx}
                 className={`inline-flex items-center gap-2 rounded-full px-6 py-3 font-mono text-xs font-semibold whitespace-nowrap ${
                   item.accent
-                    ? 'bg-[#B8F227] text-black'
-                    : 'border border-white/12 bg-white/[0.04] text-zinc-300'
+                    ? 'aevryn-btn-primary text-white'
+                    : 'border border-violet-300/15 bg-white/[0.04] text-zinc-200'
                 }`}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -212,7 +212,7 @@ export default function LandingPage({ onNavigate }) {
         </div>
       </section>
 
-      {/* 3. HIGH-CONTRAST LIGHT SECTION WITH #B8F227 LIME CARDS (Matching Video Services) */}
+      {/* 3. HIGH-CONTRAST LIGHT SECTION WITH AEVRYN VIOLET-INDIGO CARDS */}
       <section className="bg-grid-light py-24 text-zinc-950">
         <div className="mx-auto max-w-7xl px-6">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -228,7 +228,7 @@ export default function LandingPage({ onNavigate }) {
             <button
               type="button"
               onClick={() => onNavigate('about')}
-              className="self-start rounded-full border border-zinc-300 bg-white px-4 py-2 font-mono text-xs font-medium text-zinc-800 transition hover:border-black cursor-pointer md:self-auto"
+              className="self-start rounded-full border border-indigo-200 bg-white px-4 py-2 font-mono text-xs font-medium text-indigo-900 transition hover:border-violet-500 cursor-pointer md:self-auto"
             >
               View System Architecture ↗
             </button>
@@ -242,20 +242,20 @@ export default function LandingPage({ onNavigate }) {
                   key={pillar.title}
                   type="button"
                   onClick={() => onNavigate(pillar.targetPage, pillar.targetTab)}
-                  className="group relative flex min-h-[190px] flex-col justify-between rounded-3xl bg-[#B8F227] p-7 text-left transition duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
+                  className="group relative flex min-h-[190px] flex-col justify-between rounded-3xl bg-gradient-to-br from-violet-600 via-indigo-600 to-blue-600 p-7 text-left text-white shadow-[0_18px_45px_-20px_rgba(99,102,241,0.65)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_55px_-18px_rgba(124,58,237,0.75)] cursor-pointer"
                 >
                   <div className="flex items-start justify-between">
-                    <h3 className="font-display text-2xl font-bold text-zinc-950">
+                    <h3 className="font-display text-2xl font-bold text-white">
                       {pillar.title}
                     </h3>
-                    <ArrowUpRight className="h-5 w-5 text-zinc-900 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    <ArrowUpRight className="h-5 w-5 text-violet-100 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </div>
                   <div className="mt-6 flex items-end justify-between gap-4">
-                    <p className="max-w-sm text-sm leading-relaxed text-zinc-800">
+                    <p className="max-w-sm text-sm leading-relaxed text-violet-100/90">
                       {pillar.subtitle}
                     </p>
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-black/15 bg-black/5">
-                      <Icon className="h-6 w-6 text-zinc-950" />
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 backdrop-blur-sm">
+                      <Icon className="h-6 w-6 text-white" />
                     </div>
                   </div>
                 </button>
@@ -306,13 +306,13 @@ export default function LandingPage({ onNavigate }) {
                 className={`group flex min-h-[290px] flex-col justify-between rounded-3xl bg-gradient-to-br ${card.bg} p-6 text-left text-white transition duration-300 hover:-translate-y-1.5 hover:shadow-xl cursor-pointer`}
               >
                 <div>
-                  <span className="font-mono text-[10px] tracking-widest text-[#B8F227]">
+                  <span className="font-mono text-[10px] tracking-widest text-violet-300">
                     {card.tag}
                   </span>
                   <h3 className="mt-3 font-display text-2xl font-semibold">{card.title}</h3>
                   <p className="mt-3 text-xs leading-relaxed text-zinc-400">{card.desc}</p>
                 </div>
-                <div className="inline-flex items-center gap-1.5 font-mono text-xs text-[#B8F227]">
+                <div className="inline-flex items-center gap-1.5 font-mono text-xs text-sky-300">
                   Launch View
                   <ArrowUpRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>

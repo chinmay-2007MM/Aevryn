@@ -122,7 +122,7 @@ export default function TraceDetailsPanel({ step, trace, onClose, onOpenSource }
                 evidence: `${step.relationType} — ${step.evidence}`,
               })
             }
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#B8F227]/35 bg-[#B8F227]/10 px-3 py-2 text-[11px] font-medium text-[#B8F227] transition hover:bg-[#B8F227]/20 cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#A78BFA]/35 bg-[#A78BFA]/10 px-3 py-2 text-[11px] font-medium text-[#A78BFA] transition hover:bg-[#A78BFA]/20 cursor-pointer"
           >
             Open Source{step.startLine ? ` (L${step.startLine})` : ''}
           </button>

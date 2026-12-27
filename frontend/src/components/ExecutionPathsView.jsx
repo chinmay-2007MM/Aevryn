@@ -45,7 +45,7 @@ export default function ExecutionPathsView({ paths = [], onOpenSource }) {
               {isUnresolved ? (
                 <Unlink className="h-3.5 w-3.5 text-rose-300" />
               ) : (
-                <GitBranch className="h-3.5 w-3.5 text-[#B8F227]" />
+                <GitBranch className="h-3.5 w-3.5 text-[#A78BFA]" />
               )}
               <span className="font-mono text-[11px] font-semibold text-white">
                 {isUnresolved ? 'Unresolved Connection' : 'Reconstructed Execution Path'}
@@ -98,9 +98,9 @@ export default function ExecutionPathsView({ paths = [], onOpenSource }) {
                               evidence: step.provenance || path.provenance,
                             })
                           }
-                          className="inline-flex items-center gap-1.5 text-left text-white hover:text-[#B8F227] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-left text-white hover:text-[#A78BFA] cursor-pointer"
                         >
-                          <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#B8F227]" />
+                          <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#A78BFA]" />
                           <span className="break-all">
                             {step.filePath}
                             {step.line ? `:${step.line}` : ''}
@@ -121,7 +121,7 @@ export default function ExecutionPathsView({ paths = [], onOpenSource }) {
 
                     {showConnector && (
                       <div className="flex items-center gap-1.5 py-1 pl-4 font-mono text-[10px] text-zinc-500">
-                        <ArrowDown className="h-3 w-3 text-[#B8F227]/70" />
+                        <ArrowDown className="h-3 w-3 text-[#A78BFA]/70" />
                         <span>
                           {nextStep.relationship
                             ? `${nextStep.relationship} (${nextStep.resolutionStatus})`

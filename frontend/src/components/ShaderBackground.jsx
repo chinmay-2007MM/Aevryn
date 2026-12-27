@@ -60,16 +60,16 @@ const FRAGMENT_SHADER = `
     float ridge = pow(clamp(1.0 - abs(f - 0.52) * 3.2, 0.0, 1.0), 2.4);
     float spec = pow(clamp(dot(normalize(vec2(q.x - 0.5, r.y - 0.5)), normalize(u_mouse - uv + 0.001)), 0.0, 1.0), 4.0);
 
-    vec3 base = vec3(0.014, 0.018, 0.015);
-    vec3 silver = vec3(0.14, 0.17, 0.15);
-    vec3 limeTint = vec3(0.16, 0.28, 0.04);
-    vec3 emeraldTint = vec3(0.04, 0.16, 0.10);
+    vec3 base = vec3(0.022, 0.018, 0.052);
+    vec3 silver = vec3(0.11, 0.10, 0.22);
+    vec3 violetTint = vec3(0.24, 0.10, 0.42);
+    vec3 blueTint = vec3(0.06, 0.15, 0.34);
 
     vec3 color = base;
-    color += silver * ridge * 0.62;
-    color += limeTint * smoothstep(0.35, 0.85, q.x) * 0.48;
-    color += emeraldTint * smoothstep(0.35, 0.85, r.y) * 0.42;
-    color += vec3(0.45, 0.62, 0.14) * spec * ridge * 0.42;
+    color += silver * ridge * 0.58;
+    color += violetTint * smoothstep(0.35, 0.85, q.x) * 0.58;
+    color += blueTint * smoothstep(0.35, 0.85, r.y) * 0.52;
+    color += vec3(0.55, 0.34, 0.96) * spec * ridge * 0.42;
 
     // Subtle radial vignette
     float vig = smoothstep(1.35, 0.2, length(p));

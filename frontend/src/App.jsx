@@ -416,7 +416,7 @@ export default function App() {
                   onClick={() => handleSelectWorkspaceTab('architecture')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'architecture'
-                      ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
                       : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -427,7 +427,7 @@ export default function App() {
                   onClick={() => handleSelectWorkspaceTab('dataflow')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'dataflow'
-                      ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
                       : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -438,7 +438,7 @@ export default function App() {
                   onClick={() => handleSelectWorkspaceTab('timemachine')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'timemachine'
-                      ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
                       : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -449,7 +449,7 @@ export default function App() {
                   onClick={() => handleSelectWorkspaceTab('assistant')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'assistant'
-                      ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
                       : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -460,7 +460,7 @@ export default function App() {
                   onClick={() => handleSelectWorkspaceTab('investigate')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'investigate'
-                      ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
                       : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -469,7 +469,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleNavigate('release')}
-                  className="ml-auto rounded-xl border border-[#B8F227]/35 bg-[#B8F227]/10 px-4 py-2 font-mono text-xs text-[#B8F227] transition hover:bg-[#B8F227]/20 cursor-pointer"
+                  className="ml-auto rounded-xl border border-violet-400/35 bg-violet-500/12 px-4 py-2 font-mono text-xs text-violet-200 transition hover:bg-violet-500/22 cursor-pointer"
                 >
                   Open Flagsmith Release Center →
                 </button>

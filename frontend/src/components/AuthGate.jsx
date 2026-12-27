@@ -80,12 +80,12 @@ export default function AuthGate({
           </button>
         )}
         <div className="flex items-center gap-3 border-b border-white/[0.07] pb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#B8F227]/35 bg-[#B8F227]/12 text-[#B8F227]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-400/35 bg-violet-500/15 text-violet-300">
             <Lock className="h-5 w-5" />
           </div>
           <div>
             <h1 className="text-base font-semibold text-white">
-              {isRegister ? 'Create Beta Account' : 'Sign in to RepoMind AI'}
+              {isRegister ? 'Create Beta Account' : 'Sign in to Aevryn'}
             </h1>
             <p className="font-mono text-[11px] text-zinc-400">
               Your repositories and analyses stay isolated to your account
@@ -102,7 +102,7 @@ export default function AuthGate({
             }}
             className={`rounded-xl border px-3 py-2 transition cursor-pointer ${
               !isRegister
-                ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                ? 'border-violet-400/50 bg-violet-500/20 text-white'
                 : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
             }`}
           >
@@ -116,7 +116,7 @@ export default function AuthGate({
             }}
             className={`rounded-xl border px-3 py-2 transition cursor-pointer ${
               isRegister
-                ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
+                ? 'border-violet-400/50 bg-violet-500/20 text-white'
                 : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
             }`}
           >
@@ -142,7 +142,7 @@ export default function AuthGate({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50"
+              className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-violet-400/60"
             />
           </div>
 
@@ -157,14 +157,14 @@ export default function AuthGate({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={isRegister ? 'At least 8 characters' : 'Your password'}
-              className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50"
+              className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-violet-400/60"
             />
           </div>
 
           {isRegister && inviteRequired && (
             <div>
               <label htmlFor="auth-invite" className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400">
-                <KeyRound className="h-3 w-3 text-[#B8F227]" />
+                <KeyRound className="h-3 w-3 text-violet-300" />
                 Beta Invite Code
               </label>
               <input
@@ -174,7 +174,7 @@ export default function AuthGate({
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder="Enter your beta invite code"
-                className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50"
+                className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-violet-400/60"
               />
               <p className="mt-1 text-[10px] text-zinc-500">
                 Grants beta access only. Email verification is not yet enabled in Beta v1.
@@ -192,7 +192,7 @@ export default function AuthGate({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#B8F227] px-4 py-2.5 font-semibold text-black transition hover:bg-[#c8fa48] disabled:opacity-50 cursor-pointer"
+            className="aevryn-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold text-white transition disabled:opacity-50 cursor-pointer"
           >
             {loading ? (
               <>

@@ -309,7 +309,7 @@ export default function RepositorySummary({
                   </span>
                 )}
                 {profile.workspace?.isMonorepo && (
-                  <span className="rounded-full border border-[#B8F227]/35 bg-[#B8F227]/10 px-2.5 py-0.5 text-[#B8F227] uppercase">
+                  <span className="rounded-full border border-[#A78BFA]/35 bg-[#A78BFA]/10 px-2.5 py-0.5 text-[#A78BFA] uppercase">
                     Monorepo ({profile.workspace.type || 'workspace'})
                   </span>
                 )}
@@ -342,7 +342,7 @@ export default function RepositorySummary({
                   {profile.frameworks?.map((fw) => (
                     <span
                       key={fw.name}
-                      className="rounded-md border border-[#B8F227]/30 bg-[#B8F227]/10 px-2 py-0.5 text-[#B8F227]"
+                      className="rounded-md border border-[#A78BFA]/30 bg-[#A78BFA]/10 px-2 py-0.5 text-[#A78BFA]"
                     >
                       {fw.name}
                     </span>

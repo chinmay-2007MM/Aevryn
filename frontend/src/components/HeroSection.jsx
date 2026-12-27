@@ -89,14 +89,12 @@ export default function HeroSection({
         </div>
 
         <h1 className="font-display text-5xl leading-[1.02] font-semibold tracking-tight text-white sm:text-6xl md:text-7xl">
-          Understand. Trace.{' '}
-          <span className="bg-gradient-to-r from-zinc-100 via-cyan-200 to-zinc-400 bg-clip-text text-transparent">
-            Predict. Release.
-          </span>
+          Know. Explore.{' '}
+          <span className="aevryn-gradient-text">Master.</span>
         </h1>
 
         <p className="mt-6 max-w-2xl text-base leading-relaxed text-zinc-400 sm:text-lg">
-          RepoMind AI builds a deterministic knowledge graph from your source code—mapping
+          Aevryn builds a deterministic knowledge graph from your source code—mapping
           architecture, tracing execution flows, predicting change impact before you edit, and
           gating releases safely with Flagsmith.
         </p>
@@ -180,8 +178,8 @@ export default function HeroSection({
               </p>
             </form>
           ) : isAnonymousPreview ? (
-            <div className="mt-6 rounded-xl border border-white/10 bg-black/40 p-6 text-center font-mono text-xs text-zinc-300">
-              <FileArchive className="mx-auto h-6 w-6 text-[#B8F227]" />
+            <div className="mt-6 rounded-xl border border-violet-400/20 bg-black/40 p-6 text-center font-mono text-xs text-zinc-300">
+              <FileArchive className="mx-auto h-6 w-6 text-violet-300" />
               <p className="mt-3 text-sm font-medium text-white">
                 Sign in to upload ZIP archives
               </p>
@@ -192,7 +190,7 @@ export default function HeroSection({
                 <button
                   type="button"
                   onClick={() => onRequireAuth('Sign in or register to upload ZIP archives.')}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#B8F227] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#c8fa48] cursor-pointer"
+                  className="aevryn-btn-primary mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
                 >
                   Sign In / Register
                   <ArrowUpRight className="h-3.5 w-3.5" />

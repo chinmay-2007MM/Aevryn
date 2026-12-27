@@ -24,13 +24,13 @@ import {
 } from '../utils/bugInvestigationViewModel';
 
 const CONFIDENCE_STYLES = {
-  high: 'border-[#B8F227]/40 bg-[#B8F227]/15 text-[#B8F227]',
+  high: 'border-[#A78BFA]/40 bg-[#A78BFA]/15 text-[#A78BFA]',
   medium: 'border-amber-400/40 bg-amber-500/15 text-amber-300',
   low: 'border-rose-400/40 bg-rose-500/15 text-rose-300',
 };
 
 const FINDING_BADGE_STYLES = {
-  root_cause: 'border-[#B8F227]/35 bg-[#B8F227]/10 text-[#B8F227]',
+  root_cause: 'border-[#A78BFA]/35 bg-[#A78BFA]/10 text-[#A78BFA]',
   fact: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300',
   hypothesis: 'border-amber-400/35 bg-amber-500/10 text-amber-300',
   symptom: 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200',
@@ -49,7 +49,7 @@ function SectionToggle({ title, count, open, onToggle, subtitle }) {
     >
       <div className="flex flex-wrap items-center gap-2">
         {open ? (
-          <ChevronDown className="h-3.5 w-3.5 text-[#B8F227]" />
+          <ChevronDown className="h-3.5 w-3.5 text-[#A78BFA]" />
         ) : (
           <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
         )}
@@ -135,14 +135,14 @@ export default function BugInvestigator({
       <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-6 backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#B8F227]/35 bg-[#B8F227]/12 text-[#B8F227]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#A78BFA]/35 bg-[#A78BFA]/12 text-[#A78BFA]">
               <Bug className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-base font-semibold text-white">Structured Bug Investigator</h2>
               <p className="font-mono text-xs text-zinc-400">
                 Evidence-grounded investigation for{' '}
-                <span className="text-[#B8F227]">{repositoryName || 'active repository'}</span>{' '}
+                <span className="text-[#A78BFA]">{repositoryName || 'active repository'}</span>{' '}
                 using JS/TS & Python tracebacks, routes, and execution paths
               </p>
             </div>
@@ -158,14 +158,14 @@ export default function BugInvestigator({
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             placeholder="Describe the bug (e.g. GitHub OAuth login fails or does not sync user session with backend)"
-            className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50"
+            className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50"
           />
 
           <div className="grid gap-3 sm:grid-cols-12">
             <select
               value={method}
               onChange={(e) => setMethod(e.target.value)}
-              className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-zinc-200 outline-none focus:border-[#B8F227]/50 sm:col-span-2"
+              className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-zinc-200 outline-none focus:border-[#A78BFA]/50 sm:col-span-2"
             >
               <option value="">Any method</option>
               <option value="GET">GET</option>
@@ -179,14 +179,14 @@ export default function BugInvestigator({
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
               placeholder="Failing endpoint (optional, e.g. /api/auth/login)"
-              className="rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50 sm:col-span-5"
+              className="rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50 sm:col-span-5"
             />
             <input
               type="text"
               value={errorMessage}
               onChange={(e) => setErrorMessage(e.target.value)}
               placeholder="Error message (optional, e.g. Cannot read properties of undefined)"
-              className="rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50 sm:col-span-5"
+              className="rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50 sm:col-span-5"
             />
           </div>
 
@@ -195,7 +195,7 @@ export default function BugInvestigator({
             onChange={(e) => setStackTrace(e.target.value)}
             rows={4}
             placeholder="Paste JS/TS stack trace or Python traceback (optional, never executed)..."
-            className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-[11px] text-zinc-200 placeholder-zinc-500 outline-none focus:border-[#B8F227]/50"
+            className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-[11px] text-zinc-200 placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50"
           />
 
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -205,7 +205,7 @@ export default function BugInvestigator({
                 onClick={onOpenAssistant}
                 className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-zinc-300 transition hover:bg-white/[0.07] cursor-pointer"
               >
-                <MessageSquare className="h-3.5 w-3.5 text-[#B8F227]" />
+                <MessageSquare className="h-3.5 w-3.5 text-[#A78BFA]" />
                 Ask Follow-up in Assistant
               </button>
             )}
@@ -221,7 +221,7 @@ export default function BugInvestigator({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#B8F227] px-5 py-2.5 font-semibold text-black transition hover:bg-[#c8fa48] disabled:opacity-50 cursor-pointer"
+              className="aevryn-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 font-semibold text-white transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -349,7 +349,7 @@ export default function BugInvestigator({
                       title: result.relevantRoute.label,
                     })
                   }
-                  className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] text-[#B8F227] hover:underline cursor-pointer"
+                  className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] text-[#A78BFA] hover:underline cursor-pointer"
                 >
                   <FileCode2 className="h-3.5 w-3.5" />
                   Relevant Route: {result.relevantRoute.label} ({result.relevantRoute.relativePath})
@@ -386,9 +386,9 @@ export default function BugInvestigator({
                             evidence: `Frame at line ${frame.line}`,
                           })
                         }
-                        className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-left transition hover:border-[#B8F227]/40 cursor-pointer"
+                        className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-left transition hover:border-[#A78BFA]/40 cursor-pointer"
                       >
-                        <Terminal className="h-3.5 w-3.5 text-[#B8F227]" />
+                        <Terminal className="h-3.5 w-3.5 text-[#A78BFA]" />
                         <span className="text-white">{frame.matchedPath}:{frame.line}</span>
                         {frame.functionName && (
                           <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-300">
@@ -405,7 +405,7 @@ export default function BugInvestigator({
                             chained #{frame.chainIndex}
                           </span>
                         )}
-                        <span className="ml-auto text-[10px] text-[#B8F227]">Open →</span>
+                        <span className="ml-auto text-[10px] text-[#A78BFA]">Open →</span>
                       </button>
                     ))}
                   </div>
@@ -462,7 +462,7 @@ export default function BugInvestigator({
                                         evidence: cause.explanation,
                                       })
                                     }
-                                    className="ml-auto text-[10px] text-[#B8F227] hover:underline cursor-pointer"
+                                    className="ml-auto text-[10px] text-[#A78BFA] hover:underline cursor-pointer"
                                   >
                                     View {cause.filePath}
                                     {cause.lineStart ? `:${cause.lineStart}` : ''} →
@@ -524,10 +524,10 @@ export default function BugInvestigator({
                             evidence: ev.description,
                           })
                         }
-                        className="w-full rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 text-left transition hover:border-[#B8F227]/40 hover:bg-[#B8F227]/[0.05] cursor-pointer"
+                        className="w-full rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 text-left transition hover:border-[#A78BFA]/40 hover:bg-[#A78BFA]/[0.05] cursor-pointer"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <FileCode2 className="h-3.5 w-3.5 text-[#B8F227]" />
+                          <FileCode2 className="h-3.5 w-3.5 text-[#A78BFA]" />
                           <span className="font-semibold text-white">{ev.filePath}</span>
                           {ev.lineStart && (
                             <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-300">
@@ -535,7 +535,7 @@ export default function BugInvestigator({
                               {ev.lineEnd && ev.lineEnd !== ev.lineStart ? `–L${ev.lineEnd}` : ''}
                             </span>
                           )}
-                          <span className="ml-auto text-[10px] text-[#B8F227]">View Source →</span>
+                          <span className="ml-auto text-[10px] text-[#A78BFA]">View Source →</span>
                         </div>
                         <p className="mt-1 text-[11px] text-zinc-400">{ev.description}</p>
                       </button>
@@ -619,7 +619,7 @@ export default function BugInvestigator({
                             title: 'Related File',
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-300 transition hover:border-[#B8F227]/40 hover:text-[#B8F227] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-300 transition hover:border-[#A78BFA]/40 hover:text-[#A78BFA] cursor-pointer"
                       >
                         <FolderCode className="h-3 w-3 shrink-0" />
                         <span>{filePath}</span>
@@ -635,7 +635,7 @@ export default function BugInvestigator({
               {result.debuggingSteps.length > 0 && (
                 <div className="rounded-xl border border-white/[0.07] bg-black/35 p-4">
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold text-zinc-400 uppercase">
-                    <Wrench className="h-3.5 w-3.5 text-[#B8F227]" />
+                    <Wrench className="h-3.5 w-3.5 text-[#A78BFA]" />
                     Recommended Debugging Steps
                   </div>
                   <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-zinc-300">

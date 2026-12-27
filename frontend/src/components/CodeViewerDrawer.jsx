@@ -106,12 +106,12 @@ export default function CodeViewerDrawer({ repositoryId, target, onClose }) {
         <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[#0d0e14] px-5 py-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <FileCode2 className="h-4 w-4 shrink-0 text-[#B8F227]" />
+              <FileCode2 className="h-4 w-4 shrink-0 text-[#A78BFA]" />
               <span className="truncate font-mono text-sm font-semibold text-white">
                 {filePath}
               </span>
               {highlightStart && (
-                <span className="rounded border border-[#B8F227]/35 bg-[#B8F227]/10 px-2 py-0.5 font-mono text-[10px] text-[#B8F227]">
+                <span className="rounded border border-[#A78BFA]/35 bg-[#A78BFA]/10 px-2 py-0.5 font-mono text-[10px] text-[#A78BFA]">
                   L{highlightStart}
                   {highlightEnd && highlightEnd !== highlightStart ? `–L${highlightEnd}` : ''}
                 </span>
@@ -144,7 +144,7 @@ export default function CodeViewerDrawer({ repositoryId, target, onClose }) {
         <div className="flex-1 overflow-auto bg-[#07080c]">
           {loading ? (
             <div className="flex h-full items-center justify-center gap-2 font-mono text-xs text-zinc-400">
-              <Loader2 className="h-4 w-4 animate-spin text-[#B8F227]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#A78BFA]" />
               Loading source file...
             </div>
           ) : errorMsg ? (
@@ -171,13 +171,13 @@ export default function CodeViewerDrawer({ repositoryId, target, onClose }) {
                     ref={isFirstHighlight ? highlightRef : null}
                     className={`flex px-4 ${
                       isHighlighted
-                        ? 'border-l-2 border-[#B8F227] bg-[#B8F227]/12 text-white'
+                        ? 'border-l-2 border-[#A78BFA] bg-[#A78BFA]/12 text-white'
                         : 'border-l-2 border-transparent text-zinc-300 hover:bg-white/[0.025]'
                     }`}
                   >
                     <span
                       className={`mr-5 w-12 shrink-0 select-none text-right ${
-                        isHighlighted ? 'font-semibold text-[#B8F227]' : 'text-zinc-600'
+                        isHighlighted ? 'font-semibold text-[#A78BFA]' : 'text-zinc-600'
                       }`}
                     >
                       {line.number}

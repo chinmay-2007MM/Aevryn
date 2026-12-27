@@ -23,7 +23,7 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 const CONFIDENCE_STYLES = {
-  high: 'border-[#B8F227]/40 bg-[#B8F227]/15 text-[#B8F227]',
+  high: 'border-[#A78BFA]/40 bg-[#A78BFA]/15 text-[#A78BFA]',
   medium: 'border-amber-400/40 bg-amber-500/15 text-amber-300',
   low: 'border-rose-400/40 bg-rose-500/15 text-rose-300',
 };
@@ -125,7 +125,7 @@ export default function RepositoryAssistant({
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#B8F227]/35 bg-[#B8F227]/12 text-[#B8F227]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#A78BFA]/35 bg-[#A78BFA]/12 text-[#A78BFA]">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
@@ -134,7 +134,7 @@ export default function RepositoryAssistant({
               </h2>
               <p className="font-mono text-xs text-zinc-400">
                 Evidence-grounded answers for{' '}
-                <span className="text-[#B8F227]">{repositoryName || 'active repository'}</span>{' '}
+                <span className="text-[#A78BFA]">{repositoryName || 'active repository'}</span>{' '}
                 using AST, graph, trace, and source excerpts
               </p>
             </div>
@@ -147,7 +147,7 @@ export default function RepositoryAssistant({
                 onClick={onOpenArchitecture}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[11px] text-zinc-300 transition hover:bg-white/[0.07] cursor-pointer"
               >
-                <GitBranch className="h-3.5 w-3.5 text-[#B8F227]" />
+                <GitBranch className="h-3.5 w-3.5 text-[#A78BFA]" />
                 Architecture Graph
               </button>
             )}
@@ -178,7 +178,7 @@ export default function RepositoryAssistant({
               <button
                 type="button"
                 onClick={() => onRequireAuth('Sign in or register to continue asking AI questions.')}
-                className="rounded-lg bg-[#B8F227] px-3 py-1 text-[10px] font-semibold text-black hover:bg-[#c8fa48] cursor-pointer"
+                className="aevryn-btn-primary rounded-lg px-3 py-1 text-[10px] font-semibold text-white cursor-pointer"
               >
                 Sign In to Continue
               </button>
@@ -199,7 +199,7 @@ export default function RepositoryAssistant({
                   type="button"
                   onClick={() => handleSend(q)}
                   disabled={loading}
-                  className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-left font-mono text-xs text-zinc-300 transition hover:border-[#B8F227]/40 hover:bg-[#B8F227]/10 hover:text-white cursor-pointer"
+                  className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-left font-mono text-xs text-zinc-300 transition hover:border-[#A78BFA]/40 hover:bg-[#A78BFA]/10 hover:text-white cursor-pointer"
                 >
                   {q}
                 </button>
@@ -214,8 +214,8 @@ export default function RepositoryAssistant({
             if (msg.role === 'user') {
               return (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="flex max-w-2xl items-start gap-2.5 rounded-2xl border border-[#B8F227]/30 bg-[#B8F227]/10 px-4 py-3 text-sm text-white">
-                    <User className="mt-0.5 h-4 w-4 shrink-0 text-[#B8F227]" />
+                  <div className="flex max-w-2xl items-start gap-2.5 rounded-2xl border border-[#A78BFA]/30 bg-[#A78BFA]/10 px-4 py-3 text-sm text-white">
+                    <User className="mt-0.5 h-4 w-4 shrink-0 text-[#A78BFA]" />
                     <p className="whitespace-pre-wrap">{msg.text}</p>
                   </div>
                 </div>
@@ -231,9 +231,9 @@ export default function RepositoryAssistant({
                 <div className="w-full max-w-4xl rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2.5">
                     <div className="flex items-center gap-2">
-                      <Bot className="h-4 w-4 text-[#B8F227]" />
+                      <Bot className="h-4 w-4 text-[#A78BFA]" />
                       <span className="font-mono text-xs font-semibold text-white">
-                        RepoMind Assistant
+                        Aevryn Assistant
                       </span>
                       <span
                         className={`rounded-md border px-2 py-0.5 font-mono text-[10px] uppercase ${confClass}`}
@@ -271,9 +271,9 @@ export default function RepositoryAssistant({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11px] text-zinc-300 transition hover:bg-white/[0.06] cursor-pointer"
                     >
                       {isEvOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-[#B8F227]" />
+                        <ChevronDown className="h-3.5 w-3.5 text-[#A78BFA]" />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-[#B8F227]" />
+                        <ChevronRight className="h-3.5 w-3.5 text-[#A78BFA]" />
                       )}
                       Code Evidence ({msg.evidence.length}) & Files ({msg.filesReferenced.length})
                     </button>
@@ -295,10 +295,10 @@ export default function RepositoryAssistant({
                                     evidence: ev.description,
                                   })
                                 }
-                                className="w-full rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5 text-left transition hover:border-[#B8F227]/40 hover:bg-[#B8F227]/[0.05] cursor-pointer"
+                                className="w-full rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5 text-left transition hover:border-[#A78BFA]/40 hover:bg-[#A78BFA]/[0.05] cursor-pointer"
                               >
                                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                  <FileCode2 className="h-3.5 w-3.5 text-[#B8F227]" />
+                                  <FileCode2 className="h-3.5 w-3.5 text-[#A78BFA]" />
                                   <span className="font-semibold text-white">{ev.filePath}</span>
                                   {ev.lineStart && (
                                     <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-300">
@@ -309,7 +309,7 @@ export default function RepositoryAssistant({
                                     </span>
                                   )}
                                   {onOpenSource && (
-                                    <span className="ml-auto text-[10px] text-[#B8F227]">
+                                    <span className="ml-auto text-[10px] text-[#A78BFA]">
                                       View Source →
                                     </span>
                                   )}
@@ -341,7 +341,7 @@ export default function RepositoryAssistant({
                                     title: 'Referenced File',
                                   })
                                 }
-                                className="rounded border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-zinc-300 transition hover:border-[#B8F227]/40 hover:text-[#B8F227] cursor-pointer"
+                                className="rounded border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-zinc-300 transition hover:border-[#A78BFA]/40 hover:text-[#A78BFA] cursor-pointer"
                               >
                                 {file}
                               </button>
@@ -375,7 +375,7 @@ export default function RepositoryAssistant({
                           type="button"
                           onClick={() => handleSend(s)}
                           disabled={loading}
-                          className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition hover:border-[#B8F227]/35 hover:text-[#B8F227] cursor-pointer"
+                          className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition hover:border-[#A78BFA]/35 hover:text-[#A78BFA] cursor-pointer"
                         >
                           {s}
                         </button>
@@ -389,7 +389,7 @@ export default function RepositoryAssistant({
 
           {loading && (
             <div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 font-mono text-xs text-zinc-300">
-              <Loader2 className="h-4 w-4 animate-spin text-[#B8F227]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#A78BFA]" />
               Retrieving repository evidence and generating grounded explanation...
             </div>
           )}
@@ -418,12 +418,12 @@ export default function RepositoryAssistant({
             placeholder="Ask about architecture, auth flow, routes, dependencies, or a file..."
             maxLength={1000}
             disabled={loading}
-            className="flex-1 rounded-xl border border-white/10 bg-black/50 px-4 py-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-[#B8F227]/50 disabled:opacity-50"
+            className="flex-1 rounded-xl border border-white/10 bg-black/50 px-4 py-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50 disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#B8F227] px-5 py-3 font-mono text-xs font-semibold text-black transition hover:bg-[#c8fa48] disabled:opacity-40 cursor-pointer"
+            className="aevryn-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 font-mono text-xs font-semibold text-white transition disabled:opacity-40 cursor-pointer"
           >
             <Send className="h-3.5 w-3.5" />
             Ask AI
