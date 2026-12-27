@@ -1,4 +1,4 @@
-import { ArrowUpRight, Activity, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Activity, LogOut, Menu, X } from 'lucide-react';
 import { useState } from 'react';
 
 const NAV_ITEMS = [
@@ -13,6 +13,8 @@ export default function Navbar({
   healthError,
   activePage,
   onNavigate,
+  user = null,
+  onLogout = null,
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const isOnline = health?.status === 'ok';
@@ -76,6 +78,18 @@ export default function Navbar({
             <span>{isOnline ? 'API Live' : healthError ? 'Offline' : 'Syncing'}</span>
           </div>
 
+          {user && onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`Signed in as ${user.email}`}
+              className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[11px] text-zinc-300 transition hover:border-white/25 hover:text-white sm:inline-flex cursor-pointer"
+            >
+              <LogOut className="h-3 w-3" />
+              <span>Sign Out</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => handleNav('workspace')}
@@ -112,6 +126,18 @@ export default function Navbar({
                 {item.label}
               </button>
             ))}
+            {user && onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onLogout();
+                }}
+                className="text-left font-mono text-xs py-1.5 text-zinc-400 cursor-pointer"
+              >
+                Sign Out ({user.email})
+              </button>
+            )}
           </div>
         </div>
       )}

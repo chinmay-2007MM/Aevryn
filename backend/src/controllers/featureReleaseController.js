@@ -17,9 +17,13 @@ import {
   saveReleaseProposalToSession,
 } from '../services/sessionStore.js';
 
+function ownerOpts(req) {
+  return req.auth?.userId ? { ownerUserId: req.auth.userId } : {};
+}
+
 export async function handleCreateReleaseProposal(req, res, next) {
   const { repositoryId } = req.params;
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -57,7 +61,7 @@ export async function handleCreateReleaseProposal(req, res, next) {
 export function handleListReleaseProposals(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const proposals = getSessionReleaseProposals(repositoryId);
+    const proposals = getSessionReleaseProposals(repositoryId, ownerOpts(req));
 
     if (!proposals) {
       res.status(404).json({
@@ -81,7 +85,7 @@ export function handleListReleaseProposals(req, res, next) {
 export function handleGetReleaseProposalById(req, res, next) {
   try {
     const { repositoryId, proposalId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -92,7 +96,7 @@ export function handleGetReleaseProposalById(req, res, next) {
       return;
     }
 
-    const proposal = getSessionReleaseProposalById(repositoryId, proposalId);
+    const proposal = getSessionReleaseProposalById(repositoryId, proposalId, ownerOpts(req));
     if (!proposal) {
       res.status(404).json({
         success: false,
@@ -113,7 +117,7 @@ export function handleGetReleaseProposalById(req, res, next) {
 
 export async function handleApproveReleaseProposal(req, res, next) {
   const { repositoryId, proposalId } = req.params;
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -144,7 +148,7 @@ export async function handleApproveReleaseProposal(req, res, next) {
 export function handleGetApprovalStatus(req, res, next) {
   try {
     const { repositoryId, proposalId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -169,7 +173,7 @@ export function handleInvalidateApproval(req, res, next) {
   try {
     const { repositoryId, proposalId } = req.params;
     const { reason } = req.body || {};
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -208,7 +212,7 @@ export async function handleExecuteReleaseProposal(req, res, next) {
     return;
   }
 
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
   if (!session) {
     res.status(404).json({
       success: false,
@@ -236,7 +240,7 @@ export async function handleExecuteReleaseProposal(req, res, next) {
 export function handleListReleaseExecutions(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const executions = getSessionReleaseExecutions(repositoryId);
+    const executions = getSessionReleaseExecutions(repositoryId, ownerOpts(req));
 
     if (!executions) {
       res.status(404).json({
@@ -260,7 +264,7 @@ export function handleListReleaseExecutions(req, res, next) {
 export function handleGetReleaseExecutionById(req, res, next) {
   try {
     const { repositoryId, executionId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -271,7 +275,7 @@ export function handleGetReleaseExecutionById(req, res, next) {
       return;
     }
 
-    const execution = getSessionReleaseExecutionById(repositoryId, executionId);
+    const execution = getSessionReleaseExecutionById(repositoryId, executionId, ownerOpts(req));
     if (!execution) {
       res.status(404).json({
         success: false,
@@ -293,7 +297,7 @@ export function handleGetReleaseExecutionById(req, res, next) {
 export function handleGetReleaseAudit(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({

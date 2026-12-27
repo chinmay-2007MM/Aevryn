@@ -13,11 +13,16 @@ import CodeViewerDrawer from './components/CodeViewerDrawer';
 import FeatureReleaseCenter from './components/release/FeatureReleaseCenter';
 import AboutPage from './components/AboutPage';
 import Footer from './components/Footer';
+import AuthGate from './components/AuthGate';
 import {
+  apiClient,
   cancelRepositoryAnalysis,
   fetchAnalysisStatus,
+  fetchAuthConfig,
+  fetchCurrentUser,
   fetchHealthStatus,
   fetchRepositoryGraph,
+  logoutAccount,
   startRepositoryAnalysis,
 } from './services/api';
 
@@ -40,6 +45,11 @@ export default function App() {
   const [analysisError, setAnalysisError] = useState('');
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState('architecture');
   const [codeViewerTarget, setCodeViewerTarget] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [inviteRequired, setInviteRequired] = useState(false);
+  const [authUser, setAuthUser] = useState(null);
+  const [sessionNotice, setSessionNotice] = useState('');
   const pollTimerRef = useRef(null);
 
   const stopPolling = useCallback(() => {
@@ -65,6 +75,53 @@ export default function App() {
   useEffect(() => {
     loadHealth();
   }, [loadHealth]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const cfg = await fetchAuthConfig();
+        if (cancelled) return;
+        const enabled = Boolean(cfg?.authEnabled);
+        setAuthEnabled(enabled);
+        setInviteRequired(Boolean(cfg?.inviteRequired));
+        if (enabled) {
+          try {
+            const me = await fetchCurrentUser();
+            if (!cancelled && me?.user) setAuthUser(me.user);
+          } catch {
+            if (!cancelled) setAuthUser(null);
+          }
+        }
+      } catch {
+        // Leave authReady true so UI can display network errors cleanly
+      } finally {
+        if (!cancelled) setAuthReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const interceptorId = apiClient.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        const status = error?.response?.status;
+        const url = String(error?.config?.url || '');
+        if (authEnabled && status === 401 && !url.includes('/api/auth/')) {
+          setAuthUser(null);
+          setSessionNotice('Your session expired. Please sign in again.');
+          stopPolling();
+        }
+        return Promise.reject(error);
+      }
+    );
+    return () => {
+      apiClient.interceptors.response.eject(interceptorId);
+    };
+  }, [authEnabled, stopPolling]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -191,6 +248,24 @@ export default function App() {
     setCodeViewerTarget(null);
   };
 
+  const handleAuthenticated = (user) => {
+    setAuthUser(user);
+    setSessionNotice('');
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logoutAccount();
+    } catch {
+      // Clear local session state even if server logout fails
+    }
+    setAuthUser(null);
+    setSessionNotice('');
+    handleReset();
+  };
+
+  const requiresSignIn = authEnabled && !authUser;
+
   return (
     <div className="relative flex min-h-screen flex-col text-zinc-100">
       <ShaderBackground />
@@ -199,12 +274,28 @@ export default function App() {
         healthError={healthError}
         activePage={activePage}
         onNavigate={handleNavigate}
+        user={authUser}
+        onLogout={authUser ? handleLogout : null}
       />
 
       <main className="flex-1">
         {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
 
-        {activePage === 'workspace' && (
+        {activePage === 'workspace' && !authReady && (
+          <div className="py-20 text-center font-mono text-xs text-zinc-400">
+            Checking session...
+          </div>
+        )}
+
+        {activePage === 'workspace' && authReady && requiresSignIn && (
+          <AuthGate
+            inviteRequired={inviteRequired}
+            onAuthenticated={handleAuthenticated}
+            sessionNotice={sessionNotice}
+          />
+        )}
+
+        {activePage === 'workspace' && authReady && !requiresSignIn && (
           <div className="animate-fade-up">
             <HeroSection
               health={health}
@@ -329,7 +420,21 @@ export default function App() {
           </div>
         )}
 
-        {activePage === 'release' && (
+        {activePage === 'release' && !authReady && (
+          <div className="py-20 text-center font-mono text-xs text-zinc-400">
+            Checking session...
+          </div>
+        )}
+
+        {activePage === 'release' && authReady && requiresSignIn && (
+          <AuthGate
+            inviteRequired={inviteRequired}
+            onAuthenticated={handleAuthenticated}
+            sessionNotice={sessionNotice}
+          />
+        )}
+
+        {activePage === 'release' && authReady && !requiresSignIn && (
           <div className="animate-fade-up pt-10">
             <FeatureReleaseCenter repositoryId={ingestedRepo?.id || null} />
           </div>

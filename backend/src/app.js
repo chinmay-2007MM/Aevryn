@@ -11,13 +11,13 @@ export function createApp(options = {}) {
   app.use(helmet());
   app.use(
     cors({
-      origin: env.frontendOrigin,
-      credentials: false,
+      origin: options.frontendOrigin ?? env.frontendOrigin,
+      credentials: true,
     })
   );
   app.use(express.json({ limit: '1mb' }));
 
-  const router = options.rateLimiters ? createApiRouter(options) : createApiRouter();
+  const router = createApiRouter(options);
   app.use('/api', router);
 
   app.use((req, res) => {

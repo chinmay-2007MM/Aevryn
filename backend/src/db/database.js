@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { env } from '../config/env.js';
+import { createAuthService, configureAuthService } from '../services/authService.js';
 import { createRepositoryStorage, configureRepositoryStorage } from '../services/repositoryStorage.js';
 import { getMigrationStatus, runMigrations } from './migrations.js';
 
@@ -34,6 +35,7 @@ export function createDatabaseRuntime(config = env.database, options = {}) {
   async function initialize() {
     if (!config.configured) {
       configureRepositoryStorage(null);
+      configureAuthService(null);
       initialized = true;
       publish();
       return getStatus();
@@ -64,6 +66,7 @@ export function createDatabaseRuntime(config = env.database, options = {}) {
         totalMigrations: migrationResult.total,
       };
       configureRepositoryStorage(createRepositoryStorage(pool));
+      configureAuthService(createAuthService(pool));
       initialized = true;
       publish();
       return getStatus();
@@ -77,6 +80,7 @@ export function createDatabaseRuntime(config = env.database, options = {}) {
       }
       pool = null;
       configureRepositoryStorage(null);
+      configureAuthService(null);
       const failure = new Error('Database initialization failed; backend startup was stopped.');
       failure.code = error?.code === 'MIGRATION_CHECKSUM_MISMATCH'
         ? 'MIGRATION_CHECKSUM_MISMATCH'
@@ -87,6 +91,7 @@ export function createDatabaseRuntime(config = env.database, options = {}) {
 
   async function close() {
     configureRepositoryStorage(null);
+    configureAuthService(null);
     if (pool) {
       const activePool = pool;
       pool = null;

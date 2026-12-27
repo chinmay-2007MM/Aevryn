@@ -189,16 +189,16 @@ export function saveTraceToSession(id, trace) {
   return trace;
 }
 
-export function getSessionTraces(id) {
-  const session = getIngestionSession(id);
+export function getSessionTraces(id, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
   return Array.from(session.traces.values());
 }
 
-export function getSessionTraceById(id, traceId) {
-  const session = getIngestionSession(id);
+export function getSessionTraceById(id, traceId, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
@@ -215,16 +215,16 @@ export function saveImpactAnalysisToSession(id, impactAnalysis) {
   return impactAnalysis;
 }
 
-export function getSessionImpactAnalyses(id) {
-  const session = getIngestionSession(id);
+export function getSessionImpactAnalyses(id, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
   return Array.from(session.impactAnalyses.values());
 }
 
-export function getSessionImpactAnalysisById(id, analysisId) {
-  const session = getIngestionSession(id);
+export function getSessionImpactAnalysisById(id, analysisId, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
@@ -241,16 +241,16 @@ export function saveReleaseProposalToSession(id, proposal) {
   return proposal;
 }
 
-export function getSessionReleaseProposals(id) {
-  const session = getIngestionSession(id);
+export function getSessionReleaseProposals(id, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
   return Array.from(session.releaseProposals.values());
 }
 
-export function getSessionReleaseProposalById(id, proposalId) {
-  const session = getIngestionSession(id);
+export function getSessionReleaseProposalById(id, proposalId, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
@@ -267,16 +267,16 @@ export function saveReleaseExecutionToSession(id, execution) {
   return execution;
 }
 
-export function getSessionReleaseExecutions(id) {
-  const session = getIngestionSession(id);
+export function getSessionReleaseExecutions(id, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
   return Array.from(session.releaseExecutions.values());
 }
 
-export function getSessionReleaseExecutionById(id, executionId) {
-  const session = getIngestionSession(id);
+export function getSessionReleaseExecutionById(id, executionId, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
@@ -297,17 +297,49 @@ export function updateAnalysisJob(id, patch) {
   return session.analysisJob;
 }
 
-export function getAnalysisJob(id) {
-  const session = getIngestionSession(id);
+export function getAnalysisJob(id, options = {}) {
+  const session = getIngestionSession(id, options);
   if (!session) {
     return null;
   }
   return session.analysisJob || { status: 'idle', phase: 'idle', percent: 0 };
 }
 
+export function isSessionOwnedBy(session, ownerUserId) {
+  if (!session || !ownerUserId || typeof ownerUserId !== 'string') return false;
+  // Legacy repositories with NULL owner are inaccessible to authenticated users.
+  return Boolean(session.ownerUserId && session.ownerUserId === ownerUserId);
+}
+
+export function listSessionsForOwner(ownerUserId, options = {}) {
+  const nowMs = options.nowMs ?? Date.now();
+  const ttlMs = options.ttlMs ?? env.ingestion.sessionTtlMs;
+  const list = [];
+  for (const session of sessions.values()) {
+    if (session.cleaningUp || isSessionExpired(session, nowMs, ttlMs)) continue;
+    if (ownerUserId !== undefined && !isSessionOwnedBy(session, ownerUserId)) continue;
+    list.push({
+      id: session.id,
+      name: session.name,
+      source: session.source,
+      status: session.status,
+      createdAt: session.createdAt,
+      lastActivityAt: session.lastActivityAt,
+      analyzed: Boolean(session.graph),
+    });
+  }
+  return list.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
 export function getIngestionSession(id, options = {}) {
   const session = sessions.get(id);
   if (!session || session.cleaningUp) {
+    return null;
+  }
+
+  // Enforce ownership whenever caller supplies an ownerUserId (always set when auth is enabled).
+  // Returns null so unauthorized and missing repositories produce identical 404 responses.
+  if (options.ownerUserId !== undefined && !isSessionOwnedBy(session, options.ownerUserId)) {
     return null;
   }
 
@@ -367,6 +399,10 @@ export async function cleanupIngestionSession(id, options = {}) {
 
   const session = sessions.get(id);
   if (!session) {
+    return { cleaned: false, skipped: true, reason: 'SESSION_NOT_FOUND' };
+  }
+
+  if (options.ownerUserId !== undefined && !isSessionOwnedBy(session, options.ownerUserId)) {
     return { cleaned: false, skipped: true, reason: 'SESSION_NOT_FOUND' };
   }
 

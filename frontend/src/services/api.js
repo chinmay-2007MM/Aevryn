@@ -5,10 +5,46 @@ const baseURL = import.meta.env.VITE_API_BASE_URL || '';
 export const apiClient = axios.create({
   baseURL,
   timeout: 60000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+export async function fetchAuthConfig() {
+  const response = await apiClient.get('/api/auth/config');
+  return response.data;
+}
+
+export async function fetchCurrentUser() {
+  const response = await apiClient.get('/api/auth/me');
+  return response.data;
+}
+
+export async function registerAccount(payload) {
+  const response = await apiClient.post('/api/auth/register', payload);
+  return response.data;
+}
+
+export async function loginAccount(payload) {
+  const response = await apiClient.post('/api/auth/login', payload);
+  return response.data;
+}
+
+export async function logoutAccount() {
+  const response = await apiClient.post('/api/auth/logout');
+  return response.data;
+}
+
+export async function fetchUserRepositories() {
+  const response = await apiClient.get('/api/repos');
+  return response.data;
+}
+
+export async function deleteRepository(repositoryId) {
+  const response = await apiClient.delete(`/api/repos/${repositoryId}`);
+  return response.data;
+}
 
 export async function fetchHealthStatus() {
   const response = await apiClient.get('/api/health');

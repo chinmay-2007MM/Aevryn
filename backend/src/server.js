@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { createDatabaseRuntime } from './db/database.js';
+import { assertArgon2Supported } from './services/passwordService.js';
 import {
   startSessionCleanupService,
   stopSessionCleanupService,
@@ -12,6 +13,12 @@ const app = createApp();
 const databaseRuntime = createDatabaseRuntime();
 
 async function startServer() {
+  if (env.nodeEnv === 'production' && !env.database.configured) {
+    const err = new Error('DATABASE_URL is required in production. Refusing to start without PostgreSQL.');
+    err.code = 'DATABASE_REQUIRED_IN_PRODUCTION';
+    throw err;
+  }
+  assertArgon2Supported();
   await databaseRuntime.initialize();
   const server = app.listen(env.port, env.host, () => {
     startSessionCleanupService();

@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import {
   handleAnalyzeRepository,
   handleCancelRepositoryAnalysis,
+  handleDeleteRepository,
   handleGenerateChangePlan,
   handleGetAnalysisStatus,
   handleGetFileContent,
@@ -14,6 +15,7 @@ import {
   handleGithubIngest,
   handleImpactAnalysis,
   handleListImpactAnalyses,
+  handleListRepositories,
   handleListTraces,
   handleStartRepositoryAnalysis,
   handleTraceRepository,
@@ -36,8 +38,10 @@ export function createRepositoryRouter(options = {}) {
     },
   });
 
+  router.get('/', generalLimiter, handleListRepositories);
   router.post('/ingest/github', ingestionLimiter, handleGithubIngest);
   router.post('/ingest/zip', ingestionLimiter, upload.single('file'), handleZipIngest);
+  router.delete('/:repositoryId', generalLimiter, handleDeleteRepository);
   router.post('/:repositoryId/analyze', aiLimiter, handleAnalyzeRepository);
   router.post('/:repositoryId/analyze/start', aiLimiter, handleStartRepositoryAnalysis);
   router.get('/:repositoryId/analyze/status', generalLimiter, handleGetAnalysisStatus);

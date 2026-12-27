@@ -188,5 +188,31 @@ export const env = {
         30
       ),
     },
+    auth: {
+      windowMs: parsePositiveIntEnv(
+        'RATE_LIMIT_AUTH_WINDOW_MS',
+        process.env.RATE_LIMIT_AUTH_WINDOW_MS,
+        FIFTEEN_MINUTES_MS
+      ),
+      max: parsePositiveIntEnv(
+        'RATE_LIMIT_AUTH_MAX',
+        process.env.RATE_LIMIT_AUTH_MAX,
+        15
+      ),
+    },
+  },
+  auth: {
+    cookieName: (process.env.AUTH_COOKIE_NAME || 'repomind_session').trim() || 'repomind_session',
+    sessionIdleTtlMs: parsePositiveIntEnv(
+      'AUTH_SESSION_IDLE_TTL_MS',
+      process.env.AUTH_SESSION_IDLE_TTL_MS,
+      24 * 60 * 60 * 1000
+    ),
+    sessionAbsoluteTtlMs: parsePositiveIntEnv(
+      'AUTH_SESSION_ABSOLUTE_TTL_MS',
+      process.env.AUTH_SESSION_ABSOLUTE_TTL_MS,
+      7 * 24 * 60 * 60 * 1000
+    ),
+    betaInviteCode: (process.env.BETA_INVITE_CODE || '').trim(),
   },
 };

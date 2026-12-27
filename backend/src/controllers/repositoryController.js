@@ -7,6 +7,7 @@ import { generateChangePlan } from '../services/changePlanningService.js';
 import { readSessionSourceFile } from '../services/repositoryFileService.js';
 import {
   beginSessionOperation,
+  cleanupIngestionSession,
   endSessionOperation,
   getAnalysisJob,
   getIngestionSession,
@@ -14,11 +15,62 @@ import {
   getSessionImpactAnalysisById,
   getSessionTraceById,
   getSessionTraces,
+  listSessionsForOwner,
   saveAnalysisToSession,
   saveImpactAnalysisToSession,
   saveTraceToSession,
   updateAnalysisJob,
 } from '../services/sessionStore.js';
+
+function ownerOpts(req) {
+  return req.auth?.userId ? { ownerUserId: req.auth.userId } : {};
+}
+
+export function handleListRepositories(req, res) {
+  const repositories = listSessionsForOwner(req.auth?.userId);
+  res.status(200).json({
+    success: true,
+    repositories,
+  });
+}
+
+export async function handleDeleteRepository(req, res, next) {
+  const { repositoryId } = req.params;
+  try {
+    const result = await cleanupIngestionSession(repositoryId, ownerOpts(req));
+    if (result.skipped && result.reason === 'SESSION_NOT_FOUND') {
+      res.status(404).json({
+        success: false,
+        error: 'Repository session not found or expired.',
+        code: 'SESSION_NOT_FOUND',
+      });
+      return;
+    }
+    if (result.skipped && result.reason === 'SESSION_ACTIVE') {
+      res.status(409).json({
+        success: false,
+        error: 'Repository has active operations in progress. Try again shortly.',
+        code: 'SESSION_ACTIVE',
+      });
+      return;
+    }
+    if (!result.cleaned) {
+      res.status(500).json({
+        success: false,
+        error: 'Unable to delete repository.',
+        code: result.reason || 'DELETE_FAILED',
+      });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      repositoryId,
+      deleted: true,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
 
 export async function handleGithubIngest(req, res, next) {
   try {
@@ -53,7 +105,7 @@ export async function handleZipIngest(req, res, next) {
 
 export async function handleAnalyzeRepository(req, res, next) {
   const { repositoryId } = req.params;
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -92,7 +144,7 @@ export async function handleAnalyzeRepository(req, res, next) {
 
 export function handleStartRepositoryAnalysis(req, res) {
   const { repositoryId } = req.params;
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -188,7 +240,7 @@ export function handleStartRepositoryAnalysis(req, res) {
 
 export function handleGetAnalysisStatus(req, res) {
   const { repositoryId } = req.params;
-  const session = getIngestionSession(repositoryId);
+  const session = getIngestionSession(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -199,7 +251,7 @@ export function handleGetAnalysisStatus(req, res) {
     return;
   }
 
-  const job = getAnalysisJob(repositoryId);
+  const job = getAnalysisJob(repositoryId, ownerOpts(req));
   res.status(200).json({
     success: true,
     repositoryId,
@@ -214,7 +266,7 @@ export function handleGetAnalysisStatus(req, res) {
 
 export function handleCancelRepositoryAnalysis(req, res) {
   const { repositoryId } = req.params;
-  const session = getIngestionSession(repositoryId);
+  const session = getIngestionSession(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -250,7 +302,7 @@ export function handleCancelRepositoryAnalysis(req, res) {
 export function handleGetRepositoryGraph(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -283,7 +335,7 @@ export function handleGetRepositoryGraph(req, res, next) {
 export function handleGetRepositoryAnalysis(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -325,7 +377,7 @@ export async function handleTraceRepository(req, res, next) {
     return;
   }
 
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
   if (!session) {
     res.status(404).json({
       success: false,
@@ -358,7 +410,7 @@ export async function handleTraceRepository(req, res, next) {
 export function handleListTraces(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const traces = getSessionTraces(repositoryId);
+    const traces = getSessionTraces(repositoryId, ownerOpts(req));
 
     if (!traces) {
       res.status(404).json({
@@ -382,7 +434,7 @@ export function handleListTraces(req, res, next) {
 export function handleGetTraceById(req, res, next) {
   try {
     const { repositoryId, traceId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -393,7 +445,7 @@ export function handleGetTraceById(req, res, next) {
       return;
     }
 
-    const trace = getSessionTraceById(repositoryId, traceId);
+    const trace = getSessionTraceById(repositoryId, traceId, ownerOpts(req));
     if (!trace) {
       res.status(404).json({
         success: false,
@@ -425,7 +477,7 @@ export async function handleImpactAnalysis(req, res, next) {
     return;
   }
 
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
   if (!session) {
     res.status(404).json({
       success: false,
@@ -468,7 +520,7 @@ export async function handleImpactAnalysis(req, res, next) {
 export function handleListImpactAnalyses(req, res, next) {
   try {
     const { repositoryId } = req.params;
-    const analyses = getSessionImpactAnalyses(repositoryId);
+    const analyses = getSessionImpactAnalyses(repositoryId, ownerOpts(req));
 
     if (!analyses) {
       res.status(404).json({
@@ -492,7 +544,7 @@ export function handleListImpactAnalyses(req, res, next) {
 export function handleGetImpactAnalysisById(req, res, next) {
   try {
     const { repositoryId, analysisId } = req.params;
-    const session = getIngestionSession(repositoryId);
+    const session = getIngestionSession(repositoryId, ownerOpts(req));
 
     if (!session) {
       res.status(404).json({
@@ -503,7 +555,7 @@ export function handleGetImpactAnalysisById(req, res, next) {
       return;
     }
 
-    const impactAnalysis = getSessionImpactAnalysisById(repositoryId, analysisId);
+    const impactAnalysis = getSessionImpactAnalysisById(repositoryId, analysisId, ownerOpts(req));
     if (!impactAnalysis) {
       res.status(404).json({
         success: false,
@@ -524,7 +576,7 @@ export function handleGetImpactAnalysisById(req, res, next) {
 
 export async function handleGenerateChangePlan(req, res, next) {
   const { repositoryId, analysisId } = req.params;
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
 
   if (!session) {
     res.status(404).json({
@@ -536,7 +588,7 @@ export async function handleGenerateChangePlan(req, res, next) {
   }
 
   try {
-    const impactAnalysis = getSessionImpactAnalysisById(repositoryId, analysisId);
+    const impactAnalysis = getSessionImpactAnalysisById(repositoryId, analysisId, ownerOpts(req));
     if (!impactAnalysis) {
       res.status(404).json({
         success: false,
@@ -563,7 +615,7 @@ export async function handleGetFileContent(req, res, next) {
   const { repositoryId } = req.params;
   const { path: filePath, startLine, endLine } = req.query || {};
 
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, ownerOpts(req));
   if (!session) {
     res.status(404).json({
       success: false,

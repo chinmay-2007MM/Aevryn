@@ -9,7 +9,7 @@ export async function handleRepositoryChat(req, res, next) {
   const { repositoryId } = req.params;
   const { question } = req.body || {};
 
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, req.auth?.userId ? { ownerUserId: req.auth.userId } : {});
   if (!session) {
     res.status(404).json({
       success: false,
@@ -36,7 +36,7 @@ export async function handleRepositoryChat(req, res, next) {
 
 export async function handleInvestigateBug(req, res, next) {
   const { repositoryId } = req.params;
-  const session = beginSessionOperation(repositoryId);
+  const session = beginSessionOperation(repositoryId, req.auth?.userId ? { ownerUserId: req.auth.userId } : {});
   if (!session) {
     res.status(404).json({
       success: false,

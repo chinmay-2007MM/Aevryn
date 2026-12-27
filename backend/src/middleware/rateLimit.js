@@ -44,6 +44,7 @@ export function createApiRateLimiters(overrides = {}) {
   const ingestionCfg = { ...env.rateLimits.ingestion, ...overrides.ingestion };
   const aiCfg = { ...env.rateLimits.aiAndAnalysis, ...overrides.aiAndAnalysis };
   const releaseCfg = { ...env.rateLimits.releaseMutations, ...overrides.releaseMutations };
+  const authCfg = { ...env.rateLimits.auth, ...overrides.auth };
 
   return {
     general: createCategoryRateLimiter('general', {
@@ -65,6 +66,11 @@ export function createApiRateLimiters(overrides = {}) {
       ...releaseCfg,
       code: 'RELEASE_RATE_LIMIT_EXCEEDED',
       message: 'Release action rate limit exceeded. Please wait before attempting more release operations.',
+    }),
+    auth: createCategoryRateLimiter('auth', {
+      ...authCfg,
+      code: 'AUTH_RATE_LIMIT_EXCEEDED',
+      message: 'Too many authentication attempts. Please wait and try again later.',
     }),
   };
 }
