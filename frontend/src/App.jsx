@@ -27,6 +27,11 @@ import {
   startRepositoryAnalysis,
 } from './services/api';
 import { executeWorkspaceReset } from './utils/previewActions';
+import {
+  resolveAuthOpenState,
+  shouldShowReleaseAuthGate,
+  shouldShowWorkspaceAuthGate,
+} from './utils/authNav';
 
 const VALID_PAGES = new Set(['landing', 'workspace', 'release', 'about']);
 
@@ -53,6 +58,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState('login');
   const [previewQuota, setPreviewQuota] = useState(null);
   const [isDeletingPreview, setIsDeletingPreview] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -119,6 +125,7 @@ export default function App() {
         const url = String(error?.config?.url || '');
         if (authEnabled && authUser && status === 401 && !url.includes('/api/auth/')) {
           setAuthUser(null);
+          setAuthInitialMode('login');
           setSessionNotice('Your session expired. Please sign in again.');
           setShowAuthModal(true);
           stopPolling();
@@ -256,7 +263,6 @@ export default function App() {
   };
 
   const isAnonymousPreview = authEnabled && !authUser;
-  const requiresSignIn = authEnabled && !authUser;
 
   const clearWorkspaceState = useCallback(() => {
     stopPolling();
@@ -291,10 +297,26 @@ export default function App() {
     setDeleteError('');
   };
 
-  const handleRequireAuth = (notice = 'Sign in or register to unlock this feature.') => {
-    setSessionNotice(notice);
-    setShowAuthModal(true);
-  };
+  const handleOpenAuth = useCallback(
+    (mode = 'login', notice = '') => {
+      const next = resolveAuthOpenState({ mode, notice, activePage, authEnabled });
+      setAuthInitialMode(next.authInitialMode);
+      setSessionNotice(next.sessionNotice);
+      setShowAuthModal(next.showAuthModal);
+      if (next.activePage !== activePage) {
+        setActivePage(next.activePage);
+        window.location.hash = next.activePage;
+      }
+    },
+    [activePage, authEnabled]
+  );
+
+  const handleRequireAuth = useCallback(
+    (notice = 'Sign in or register to unlock this feature.') => {
+      handleOpenAuth('login', notice);
+    },
+    [handleOpenAuth]
+  );
 
   const handleCancelAuth = useCallback(() => {
     setShowAuthModal(false);
@@ -310,6 +332,7 @@ export default function App() {
     setAuthUser(null);
     setSessionNotice('');
     setShowAuthModal(false);
+    setAuthInitialMode('login');
     clearWorkspaceState();
   };
   const gatedTabNotice = {
@@ -335,6 +358,8 @@ export default function App() {
         activePage={activePage}
         onNavigate={handleNavigate}
         user={authUser}
+        onLogin={() => handleOpenAuth('login')}
+        onSignUp={() => handleOpenAuth('register')}
         onLogout={authUser ? handleLogout : null}
       />
 
@@ -347,16 +372,20 @@ export default function App() {
           </div>
         )}
 
-        {activePage === 'workspace' && authReady && showAuthModal && requiresSignIn && (
-          <AuthGate
-            inviteRequired={inviteRequired}
-            onAuthenticated={handleAuthenticated}
-            onCancel={handleCancelAuth}
-            sessionNotice={sessionNotice}
-          />
-        )}
+        {activePage === 'workspace' &&
+          shouldShowWorkspaceAuthGate({ authReady, authUser, showAuthModal }) && (
+            <AuthGate
+              initialMode={authInitialMode}
+              inviteRequired={inviteRequired}
+              onAuthenticated={handleAuthenticated}
+              onCancel={handleCancelAuth}
+              sessionNotice={sessionNotice}
+            />
+          )}
 
-        {activePage === 'workspace' && authReady && !(showAuthModal && requiresSignIn) && (
+        {activePage === 'workspace' &&
+          authReady &&
+          !shouldShowWorkspaceAuthGate({ authReady, authUser, showAuthModal }) && (
           <div className="animate-fade-up">
             <HeroSection
               health={health}
@@ -496,16 +525,20 @@ export default function App() {
           </div>
         )}
 
-        {activePage === 'release' && authReady && requiresSignIn && (
-          <AuthGate
-            inviteRequired={inviteRequired}
-            onAuthenticated={handleAuthenticated}
-            onCancel={() => handleNavigate('workspace')}
-            sessionNotice={sessionNotice}
-          />
-        )}
+        {activePage === 'release' &&
+          shouldShowReleaseAuthGate({ authReady, authEnabled, authUser }) && (
+            <AuthGate
+              initialMode={authInitialMode}
+              inviteRequired={inviteRequired}
+              onAuthenticated={handleAuthenticated}
+              onCancel={() => handleNavigate('workspace')}
+              sessionNotice={sessionNotice}
+            />
+          )}
 
-        {activePage === 'release' && authReady && !requiresSignIn && (
+        {activePage === 'release' &&
+          authReady &&
+          !shouldShowReleaseAuthGate({ authReady, authEnabled, authUser }) && (
           <div className="animate-fade-up pt-10">
             <FeatureReleaseCenter repositoryId={ingestedRepo?.id || null} />
           </div>

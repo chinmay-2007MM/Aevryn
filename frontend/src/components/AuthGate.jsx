@@ -1,20 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, KeyRound, Loader2, Lock, LogIn, UserPlus } from 'lucide-react';
 import { loginAccount, registerAccount } from '../services/api';
 
 export default function AuthGate({
+  initialMode = 'login',
   inviteRequired = false,
   onAuthenticated,
   onCancel = null,
   cancelLabel = 'Back to Workspace',
   sessionNotice = '',
 }) {
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    setMode(initialMode === 'register' ? 'register' : 'login');
+    setErrorMsg('');
+  }, [initialMode]);
 
   const isRegister = mode === 'register';
 
