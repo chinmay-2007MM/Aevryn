@@ -1,0 +1,147 @@
+# Aevryn Architecture
+
+This document describes the architecture visible in the supplied source snapshot. It is an implementation overview, not a claim that every analysis path is complete or production-hardened.
+
+## System context
+
+```mermaid
+flowchart LR
+    U[Developer] --> FE[React + Vite frontend]
+    FE -->|HTTP /api| API[Express API]
+    API --> AUTH[Authentication and authorization]
+    API --> ING[GitHub / ZIP ingestion]
+    ING --> FS[Private temporary repository storage]
+    API --> ANALYSIS[Repository analysis services]
+    ANALYSIS --> AST[TypeScript / JavaScript AST analysis]
+    ANALYSIS --> PY[Python parser integration]
+    ANALYSIS --> GRAPH[Repository graph and relationship services]
+    GRAPH --> MEM[In-memory workspace state]
+    API --> PG[(PostgreSQL)]
+    API --> AI[Gemini API - optional]
+    API --> FLAG[Flagsmith API - optional]
+    FE --> VIEW[React Flow visualizations]
+```
+
+## Main components
+
+### Frontend
+
+The React application is built with Vite. Its major workspace surfaces include:
+
+- Landing page and product information.
+- Authentication gate and account navigation.
+- Repository summary and analysis workspace.
+- Architecture System Map and interactive graph.
+- Data-Flow Explorer.
+- Repository Assistant and source evidence viewer.
+- Codebase Time Machine and impact visualizations.
+- Bug Investigator.
+- Flagsmith Feature Release Center and release audit history.
+
+The graph UI uses `@xyflow/react`. API calls are centralized in `frontend/src/services/api.js`.
+
+### Backend API
+
+The Express application is assembled in `backend/src/app.js` and `backend/src/routes/index.js`. Routes are grouped around:
+
+- Health checks.
+- Authentication and current-user session.
+- Repository ingestion, analysis, graph, file content and cleanup.
+- Repository chat and bug investigation.
+- Data-flow tracing and impact analysis.
+- Flagsmith inspection and feature-release workflows.
+
+Security middleware includes Helmet, credentialed CORS with a configured frontend origin, origin checks for sensitive requests, authentication/authorization middleware and rate limiters.
+
+### Repository ingestion and analysis
+
+The ingestion layer accepts public GitHub repository URLs and account-authenticated ZIP uploads. Repository content is stored under a private temporary directory. The analysis pipeline discovers files, filters excluded content, builds repository profiles, parses supported source files, resolves relationships and constructs graph data for the frontend.
+
+The codebase includes TypeScript/JavaScript AST services using `ts-morph`, Python parser integration, architecture adapters, dependency resolution, route analysis and REST API linking. Results vary by language and framework; unresolved relationships should remain unresolved rather than being represented as confirmed.
+
+### AI context and evidence
+
+The Repository Assistant retrieves bounded repository context, including graph metadata and selected source excerpts, before invoking the configured Gemini model. Model-provided citations are validated against repository content and excerpt bounds before being returned to the frontend. AI output should be treated as an explanation to inspect, not as a substitute for reviewing source code.
+
+When Gemini is unavailable or unconfigured, deterministic fallback behaviour may be used for supported responses. The exact output and evidence available can differ by query type and repository coverage.
+
+### Persistence and lifecycle
+
+PostgreSQL stores account/authentication data and repository metadata. Repository working copies are stored on private disk. The current beta implementation keeps active repository sessions and many derived artifacts in backend process memory, including graphs, chat history, traces and impact-analysis results. A backend restart therefore requires users to re-ingest and re-analyze repositories to recreate those active artifacts.
+
+The current deployment guide supports one backend instance. Multiple backend instances would not share in-memory workspace state or in-memory rate-limit state.
+
+## Key data flows
+
+### Repository exploration
+
+```mermaid
+sequenceDiagram
+    participant D as Developer
+    participant W as Web UI
+    participant A as Express API
+    participant G as Git / ZIP ingestion
+    participant S as Private storage
+    participant R as Analysis services
+    participant P as PostgreSQL
+    D->>W: Submit public GitHub URL or ZIP
+    W->>A: Ingestion request
+    A->>A: Authenticate / validate preview access
+    A->>G: Clone or extract within configured limits
+    G->>S: Store repository in isolated workspace
+    A->>P: Persist repository metadata (authenticated flow)
+    D->>W: Start analysis
+    W->>A: Analysis request
+    A->>R: Discover, parse and resolve relationships
+    R->>S: Read permitted repository files
+    R->>A: Analysis + graph results
+    A->>W: Status, profile and graph
+```
+
+### AI-assisted repository question
+
+```mermaid
+sequenceDiagram
+    participant D as Developer
+    participant W as Web UI
+    participant A as Express API
+    participant C as Context retrieval
+    participant M as Gemini (optional)
+    D->>W: Ask repository question
+    W->>A: Chat request
+    A->>C: Retrieve bounded repository context
+    C->>C: Select graph signals and line-numbered excerpts
+    C->>A: Context + allowed evidence boundaries
+    A->>M: Prompt + bounded context (when configured)
+    M-->>A: Structured answer and citations
+    A->>A: Validate citations and response shape
+    A-->>W: Answer, evidence, confidence and limitations
+    W-->>D: Render response and source evidence
+```
+
+## Trust boundaries
+
+- Repository contents are untrusted input. They must not be executed by the analysis pipeline.
+- ZIP extraction and Git cloning must remain subject to path, size, timeout and network destination protections.
+- Gemini receives repository excerpts only when an AI-backed feature is used. This is a third-party data-processing boundary and must be disclosed to users.
+- Gemini and Flagsmith credentials belong only in backend environment variables.
+- Flagsmith mutations require authenticated administrator access and explicit approval workflow controls. Keep production writes disabled.
+
+## Source map
+
+| Concern | Source location |
+|---|---|
+| Frontend entry and workspace state | `frontend/src/App.jsx` |
+| Frontend API client | `frontend/src/services/api.js` |
+| Authentication UI | `frontend/src/components/AuthGate.jsx`, `Navbar.jsx` |
+| Repository ingestion and analysis routes | `backend/src/routes/repositoryRoutes.js` |
+| Chat and investigation routes | `backend/src/routes/repositoryChatRoutes.js` |
+| Auth routes | `backend/src/routes/authRoutes.js` |
+| Release routes and admin gates | `backend/src/routes/featureReleaseRoutes.js` |
+| Repository graph | `backend/src/services/repositoryGraphService.js` |
+| Context retrieval | `backend/src/services/repositoryContextService.js` |
+| Repository Assistant | `backend/src/services/repositoryChatService.js` |
+| Change impact | `backend/src/services/changeImpactService.js`, `changePlanningService.js` |
+| Data-flow tracing | `backend/src/services/dataFlowTracingService.js` |
+| Bug investigation | `backend/src/services/codeInvestigationService.js` |
+| Auth/database | `backend/src/services/authService.js`, `backend/src/db/` |
