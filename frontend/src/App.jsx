@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import ShaderBackground from './components/ShaderBackground';
 import Navbar from './components/Navbar';
 import LandingPage from './components/LandingPage';
 import HeroSection from './components/HeroSection';
@@ -349,9 +348,39 @@ export default function App() {
     setActiveWorkspaceTab(tabId);
   };
 
+  const showingWorkspaceAuth =
+    activePage === 'workspace' &&
+    shouldShowWorkspaceAuthGate({ authReady, authUser, showAuthModal });
+  const showingReleaseAuth =
+    activePage === 'release' &&
+    shouldShowReleaseAuthGate({ authReady, authEnabled, authUser });
+
+  if (showingWorkspaceAuth) {
+    return (
+      <AuthGate
+        initialMode={authInitialMode}
+        inviteRequired={inviteRequired}
+        onAuthenticated={handleAuthenticated}
+        onCancel={handleCancelAuth}
+        sessionNotice={sessionNotice}
+      />
+    );
+  }
+
+  if (showingReleaseAuth) {
+    return (
+      <AuthGate
+        initialMode={authInitialMode}
+        inviteRequired={inviteRequired}
+        onAuthenticated={handleAuthenticated}
+        onCancel={() => handleNavigate('workspace')}
+        sessionNotice={sessionNotice}
+      />
+    );
+  }
+
   return (
-    <div className="relative flex min-h-screen flex-col text-zinc-100">
-      <ShaderBackground />
+    <div className="relative flex min-h-screen flex-col bg-[#f6f7fb] text-slate-900">
       <Navbar
         health={health}
         healthError={healthError}
@@ -367,26 +396,15 @@ export default function App() {
         {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
 
         {activePage === 'workspace' && !authReady && (
-          <div className="py-20 text-center font-mono text-xs text-zinc-400">
+          <div className="py-20 text-center font-mono text-xs text-slate-500">
             Checking session...
           </div>
         )}
 
         {activePage === 'workspace' &&
-          shouldShowWorkspaceAuthGate({ authReady, authUser, showAuthModal }) && (
-            <AuthGate
-              initialMode={authInitialMode}
-              inviteRequired={inviteRequired}
-              onAuthenticated={handleAuthenticated}
-              onCancel={handleCancelAuth}
-              sessionNotice={sessionNotice}
-            />
-          )}
-
-        {activePage === 'workspace' &&
           authReady &&
           !shouldShowWorkspaceAuthGate({ authReady, authUser, showAuthModal }) && (
-          <div className="animate-fade-up">
+          <div className="animate-fade-up bg-[#f6f7fb] pb-12">
             <HeroSection
               health={health}
               healthError={healthError}
@@ -410,69 +428,71 @@ export default function App() {
             />
 
             {graph && (
-              <div className="mx-auto mb-6 flex max-w-7xl flex-wrap items-center gap-2 px-6">
-                <button
-                  type="button"
-                  onClick={() => handleSelectWorkspaceTab('architecture')}
-                  className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
-                    activeWorkspaceTab === 'architecture'
-                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Architecture Graph
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectWorkspaceTab('dataflow')}
-                  className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
-                    activeWorkspaceTab === 'dataflow'
-                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Data-Flow Tracer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectWorkspaceTab('timemachine')}
-                  className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
-                    activeWorkspaceTab === 'timemachine'
-                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Codebase Time Machine
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectWorkspaceTab('assistant')}
-                  className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
-                    activeWorkspaceTab === 'assistant'
-                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  AI Assistant
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectWorkspaceTab('investigate')}
-                  className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
-                    activeWorkspaceTab === 'investigate'
-                      ? 'border-violet-400/55 bg-violet-500/20 text-white shadow-[0_0_20px_-8px_rgba(139,92,246,0.75)]'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Bug Investigator
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('release')}
-                  className="ml-auto rounded-xl border border-violet-400/35 bg-violet-500/12 px-4 py-2 font-mono text-xs text-violet-200 transition hover:bg-violet-500/22 cursor-pointer"
-                >
-                  Open Flagsmith Release Center →
-                </button>
+              <div className="mx-auto mb-6 max-w-7xl px-6">
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectWorkspaceTab('architecture')}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      activeWorkspaceTab === 'architecture'
+                        ? 'bg-[#394eff] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                    }`}
+                  >
+                    Architecture Graph
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectWorkspaceTab('dataflow')}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      activeWorkspaceTab === 'dataflow'
+                        ? 'bg-[#394eff] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                    }`}
+                  >
+                    Data-Flow Tracer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectWorkspaceTab('timemachine')}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      activeWorkspaceTab === 'timemachine'
+                        ? 'bg-[#394eff] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                    }`}
+                  >
+                    Codebase Time Machine
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectWorkspaceTab('assistant')}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      activeWorkspaceTab === 'assistant'
+                        ? 'bg-[#394eff] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                    }`}
+                  >
+                    AI Assistant
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectWorkspaceTab('investigate')}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      activeWorkspaceTab === 'investigate'
+                        ? 'bg-[#394eff] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                    }`}
+                  >
+                    Bug Investigator
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('release')}
+                    className="ml-auto rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-[#394eff] transition hover:bg-indigo-100 cursor-pointer"
+                  >
+                    Open Flagsmith Release Center →
+                  </button>
+                </div>
               </div>
             )}
 
@@ -520,26 +540,15 @@ export default function App() {
         )}
 
         {activePage === 'release' && !authReady && (
-          <div className="py-20 text-center font-mono text-xs text-zinc-400">
+          <div className="py-20 text-center font-mono text-xs text-slate-500">
             Checking session...
           </div>
         )}
 
         {activePage === 'release' &&
-          shouldShowReleaseAuthGate({ authReady, authEnabled, authUser }) && (
-            <AuthGate
-              initialMode={authInitialMode}
-              inviteRequired={inviteRequired}
-              onAuthenticated={handleAuthenticated}
-              onCancel={() => handleNavigate('workspace')}
-              sessionNotice={sessionNotice}
-            />
-          )}
-
-        {activePage === 'release' &&
           authReady &&
           !shouldShowReleaseAuthGate({ authReady, authEnabled, authUser }) && (
-          <div className="animate-fade-up pt-10">
+          <div className="aevryn-hero-bg min-h-[75vh] animate-fade-up pt-10 text-zinc-100">
             <FeatureReleaseCenter repositoryId={ingestedRepo?.id || null} />
           </div>
         )}

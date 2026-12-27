@@ -1,27 +1,27 @@
 import {
+  AlertCircle,
+  Archive,
   CheckCircle2,
+  Cpu,
   FileCode2,
   Files,
   FolderGit2,
   Layers,
-  ShieldAlert,
-  Archive,
-  Cpu,
   Loader2,
-  AlertCircle,
+  ShieldAlert,
 } from 'lucide-react';
 
 const LANGUAGE_COLORS = {
   javascript: 'bg-amber-400',
-  typescript: 'bg-cyan-400',
-  python: 'bg-lime-400',
+  typescript: 'bg-[#394eff]',
+  python: 'bg-emerald-500',
   toml: 'bg-rose-400',
   yaml: 'bg-indigo-400',
-  json: 'bg-emerald-400',
+  json: 'bg-teal-500',
   html: 'bg-orange-400',
   css: 'bg-sky-400',
   scss: 'bg-pink-400',
-  markdown: 'bg-violet-400',
+  markdown: 'bg-violet-500',
 };
 
 const EXCLUSION_LABELS = {
@@ -59,43 +59,43 @@ export default function RepositorySummary({
   return (
     <section
       id="repo-summary"
-      className="animate-fade-up mx-auto max-w-7xl px-6 pb-12"
+      className="animate-fade-up mx-auto max-w-7xl px-6 pb-8"
     >
-      <div className="liquid-glass rounded-3xl p-6 md:p-10">
-        <div className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-6 md:flex-row md:items-center">
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs md:p-8">
+        <div className="flex flex-col justify-between gap-5 border-b border-slate-200 pb-6 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/25 bg-cyan-500/10">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-indigo-200 bg-indigo-50 text-[#394eff]">
               {repository.source === 'github' ? (
-                <FolderGit2 className="h-5 w-5 text-cyan-300" />
+                <FolderGit2 className="h-5 w-5" />
               ) : (
-                <Archive className="h-5 w-5 text-cyan-300" />
+                <Archive className="h-5 w-5" />
               )}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display text-2xl font-semibold text-white md:text-3xl">
+                <h2 className="font-display text-2xl font-bold text-slate-950 md:text-3xl">
                   {repository.name}
                 </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-0.5 font-mono text-[11px] text-emerald-300 uppercase">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 uppercase">
                   <CheckCircle2 className="h-3 w-3" />
                   {repository.status}
                 </span>
-                <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-zinc-400 uppercase">
+                <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 uppercase">
                   {repository.source}
                 </span>
               </div>
-              <p className="mt-1.5 font-mono text-xs text-zinc-500">
-                Session ID: <span className="text-zinc-300">{repository.id}</span>
+              <p className="mt-1 font-mono text-xs text-slate-500">
+                Session ID: <span className="text-slate-800">{repository.id}</span>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {isAnalyzing && onCancelAnalysis && (
               <button
                 type="button"
                 onClick={onCancelAnalysis}
-                className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2 font-mono text-xs text-rose-200 transition hover:bg-rose-500/20 cursor-pointer"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 font-mono text-xs font-medium text-rose-700 transition hover:bg-rose-100 cursor-pointer"
               >
                 Cancel
               </button>
@@ -104,7 +104,7 @@ export default function RepositorySummary({
               type="button"
               onClick={onRunAnalysis}
               disabled={isAnalyzing}
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-mono text-xs font-medium text-black transition hover:bg-cyan-100 disabled:opacity-60 cursor-pointer"
+              className="aevryn-btn-blue inline-flex items-center gap-2 rounded-xl px-4 py-2 font-mono text-xs font-semibold text-white transition disabled:opacity-60 cursor-pointer"
             >
               {isAnalyzing ? (
                 <>
@@ -122,7 +122,7 @@ export default function RepositorySummary({
               type="button"
               onClick={onReset}
               disabled={isDeleting}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 font-mono text-xs text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 font-mono text-xs font-medium text-slate-700 transition hover:border-slate-500 hover:text-slate-950 disabled:opacity-60 cursor-pointer"
             >
               {isDeleting ? (
                 <>
@@ -137,29 +137,29 @@ export default function RepositorySummary({
         </div>
 
         {(isAnalyzing || (analysisJob && analysisJob.status !== 'idle' && analysisJob.status !== 'completed')) && (
-          <div className="mt-5 rounded-2xl border border-cyan-400/20 bg-cyan-500/[0.04] p-4">
+          <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-              <div className="flex items-center gap-2 text-cyan-200">
+              <div className="flex items-center gap-2 text-[#394eff] font-semibold">
                 {isAnalyzing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span className="uppercase">{analysisJob?.status || 'running'}</span>
                 {analysisJob?.phase && (
-                  <span className="text-zinc-400">· {analysisJob.phase}</span>
+                  <span className="font-normal text-slate-600">· {analysisJob.phase}</span>
                 )}
               </div>
-              <div className="text-zinc-400">
+              <div className="text-slate-600">
                 {analysisJob?.analyzedFiles || 0} / {analysisJob?.totalCodeFiles || 0} code files
                 {analysisJob?.pendingFiles > 0 ? ` (${analysisJob.pendingFiles} pending)` : ''}
                 {analysisJob?.failedFiles > 0 ? ` · ${analysisJob.failedFiles} failed` : ''}
               </div>
             </div>
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-indigo-100">
               <div
                 className={`h-full transition-all duration-300 ${
                   analysisJob?.status === 'failed'
-                    ? 'bg-rose-400'
+                    ? 'bg-rose-500'
                     : analysisJob?.status === 'partial'
-                      ? 'bg-amber-400'
-                      : 'bg-cyan-400'
+                      ? 'bg-amber-500'
+                      : 'bg-[#394eff]'
                 }`}
                 style={{
                   width: `${
@@ -181,76 +181,76 @@ export default function RepositorySummary({
         )}
 
         {deleteError && (
-          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-300" />
+          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
             <span>{deleteError}</span>
           </div>
         )}
 
         {analysisError && (
-          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
             <span>{analysisError}</span>
           </div>
         )}
 
         {/* Real File Metrics */}
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-5">
-            <div className="flex items-center justify-between text-zinc-400">
-              <span className="font-mono text-[11px] tracking-wider uppercase">Total Files</span>
-              <Files className="h-4 w-4 text-zinc-500" />
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+            <div className="flex items-center justify-between text-slate-500">
+              <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">Total Files</span>
+              <Files className="h-4 w-4 text-slate-400" />
             </div>
-            <div className="mt-3 font-display text-3xl font-semibold text-white">
+            <div className="mt-2 font-display text-3xl font-bold text-slate-950">
               {repository.totalFiles}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">Discovered outside ignored trees</p>
+            <p className="mt-1 text-xs text-slate-500">Discovered outside ignored trees</p>
           </div>
 
-          <div className="rounded-2xl border border-cyan-400/20 bg-cyan-500/[0.04] p-5">
-            <div className="flex items-center justify-between text-cyan-200/80">
-              <span className="font-mono text-[11px] tracking-wider uppercase">
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5">
+            <div className="flex items-center justify-between text-[#394eff]">
+              <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">
                 Supported Source
               </span>
-              <FileCode2 className="h-4 w-4 text-cyan-300" />
+              <FileCode2 className="h-4 w-4" />
             </div>
-            <div className="mt-3 font-display text-3xl font-semibold text-white">
+            <div className="mt-2 font-display text-3xl font-bold text-slate-950">
               {repository.supportedFiles}
             </div>
-            <p className="mt-1 text-xs text-zinc-400">Ready for AST & graph analysis</p>
+            <p className="mt-1 text-xs text-slate-600">Ready for AST &amp; graph analysis</p>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-5">
-            <div className="flex items-center justify-between text-zinc-400">
-              <span className="font-mono text-[11px] tracking-wider uppercase">Excluded</span>
-              <ShieldAlert className="h-4 w-4 text-zinc-500" />
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+            <div className="flex items-center justify-between text-slate-500">
+              <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">Excluded</span>
+              <ShieldAlert className="h-4 w-4 text-slate-400" />
             </div>
-            <div className="mt-3 font-display text-3xl font-semibold text-white">
+            <div className="mt-2 font-display text-3xl font-bold text-slate-950">
               {repository.excludedFiles}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">
-              Secrets, binaries, builds & oversized
+            <p className="mt-1 text-xs text-slate-500">
+              Secrets, binaries, builds &amp; oversized
             </p>
           </div>
         </div>
 
         {/* Excluded File Breakdown */}
         {repository.excludedBreakdown && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.06] bg-black/25 px-4 py-3 font-mono text-[11px]">
-            <span className="text-zinc-500 uppercase">Excluded breakdown:</span>
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-[11px]">
+            <span className="font-semibold text-slate-500 uppercase">Excluded breakdown:</span>
             {Object.entries(repository.excludedBreakdown)
               .filter(([, count]) => count > 0)
               .map(([key, count]) => (
                 <span
                   key={key}
-                  className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 text-zinc-300"
+                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-slate-600"
                 >
-                  {EXCLUSION_LABELS[key] || key}: <span className="text-white">{count}</span>
+                  {EXCLUSION_LABELS[key] || key}: <span className="font-semibold text-slate-900">{count}</span>
                 </span>
               ))}
             {Array.isArray(repository.unsupportedExtensions) &&
               repository.unsupportedExtensions.length > 0 && (
-                <span className="ml-auto text-zinc-500">
+                <span className="ml-auto text-slate-500">
                   Top unsupported:{' '}
                   {repository.unsupportedExtensions
                     .slice(0, 5)
@@ -265,7 +265,7 @@ export default function RepositorySummary({
         {analysis && (
           <div className="mt-6">
             {analysis.status === 'partial' && (
-              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 font-mono text-[10px] text-amber-200 uppercase">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-mono text-[10px] font-semibold text-amber-800 uppercase">
                 <AlertCircle className="h-3 w-3" />
                 Partial graph ({analysis.failedFilesCount || 0} file(s) failed to parse)
               </div>
@@ -281,12 +281,12 @@ export default function RepositorySummary({
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className="rounded-xl border border-white/[0.07] bg-black/30 px-4 py-3"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3"
                 >
-                  <div className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+                  <div className="font-mono text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
                     {stat.label}
                   </div>
-                  <div className="mt-1 font-display text-xl font-semibold text-white">
+                  <div className="mt-1 font-display text-xl font-bold text-slate-950">
                     {stat.value}
                   </div>
                 </div>
@@ -297,24 +297,24 @@ export default function RepositorySummary({
 
         {/* Repository Profile */}
         {profile && (
-          <div className="mt-6 rounded-2xl border border-white/[0.07] bg-black/30 p-6">
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-semibold tracking-wide text-white uppercase">
+              <h3 className="font-display text-sm font-bold tracking-wide text-slate-950 uppercase">
                 Repository Profile
               </h3>
               <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
                 {profile.primaryLanguage && (
-                  <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-cyan-200 uppercase">
+                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-semibold text-[#394eff] uppercase">
                     Detected: {profile.primaryLanguage}
                   </span>
                 )}
                 {profile.workspace?.isMonorepo && (
-                  <span className="rounded-full border border-[#A78BFA]/35 bg-[#A78BFA]/10 px-2.5 py-0.5 text-[#A78BFA] uppercase">
+                  <span className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 font-semibold text-violet-700 uppercase">
                     Monorepo ({profile.workspace.type || 'workspace'})
                   </span>
                 )}
                 {profile.packageManagers?.length > 0 && (
-                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-zinc-300 uppercase">
+                  <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-slate-700 uppercase">
                     {profile.packageManagers.join(', ')}
                   </span>
                 )}
@@ -322,8 +322,8 @@ export default function RepositorySummary({
             </div>
 
             {(profile.description || profile.readme?.summary) && (
-              <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs text-zinc-300">
-                <div className="mb-1 font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+              <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-700">
+                <div className="mb-1 font-mono text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
                   Documented Purpose ({profile.description ? 'package.json' : profile.readme?.path})
                 </div>
                 <p className="leading-relaxed">
@@ -333,16 +333,15 @@ export default function RepositorySummary({
             )}
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {/* Frameworks & Tooling */}
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                <div className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                  Detected Frameworks & Tooling
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="font-mono text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                  Detected Frameworks &amp; Tooling
                 </div>
                 <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono text-[11px]">
                   {profile.frameworks?.map((fw) => (
                     <span
                       key={fw.name}
-                      className="rounded-md border border-[#A78BFA]/30 bg-[#A78BFA]/10 px-2 py-0.5 text-[#A78BFA]"
+                      className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-medium text-[#394eff]"
                     >
                       {fw.name}
                     </span>
@@ -350,53 +349,51 @@ export default function RepositorySummary({
                   {profile.tooling?.slice(0, 8).map((tl) => (
                     <span
                       key={tl.name}
-                      className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-zinc-300"
+                      className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-slate-700"
                     >
                       {tl.name}
                     </span>
                   ))}
-                  {(!profile.frameworks?.length && !profile.tooling?.length) && (
-                    <span className="text-zinc-500">None detected from manifests</span>
+                  {!profile.frameworks?.length && !profile.tooling?.length && (
+                    <span className="text-slate-400">None detected from manifests</span>
                   )}
                 </div>
               </div>
 
-              {/* Entry Points */}
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                <div className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="font-mono text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
                   Entry Points ({profile.entryPoints?.length || 0})
                 </div>
                 {profile.entryPoints?.length > 0 ? (
                   <ul className="mt-2.5 space-y-1.5 font-mono text-[11px]">
                     {profile.entryPoints.slice(0, 6).map((ep) => (
                       <li key={ep.path} className="flex items-center justify-between gap-2">
-                        <span className="truncate text-zinc-200">{ep.path}</span>
-                        <span className="shrink-0 rounded border border-white/10 bg-black/40 px-1.5 py-0.5 text-[10px] text-zinc-400 uppercase">
+                        <span className="truncate text-slate-800">{ep.path}</span>
+                        <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 uppercase">
                           {ep.confidence}
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-2.5 font-mono text-[11px] text-zinc-500">
+                  <p className="mt-2.5 font-mono text-[11px] text-slate-400">
                     No entry points detected.
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Scripts & Workspace Packages */}
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {profile.scripts?.length > 0 && (
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                  <div className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="font-mono text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
                     Available Scripts ({profile.scripts.length})
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono text-[11px]">
                     {profile.scripts.slice(0, 10).map((s, idx) => (
                       <span
                         key={`${s.manifestPath}:${s.name}:${idx}`}
-                        className="rounded border border-white/10 bg-black/40 px-2 py-0.5 text-zinc-300"
+                        className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700"
                         title={s.command}
                       >
                         {s.packageDir !== '.' ? `${s.packageDir}: ` : ''}
@@ -408,9 +405,9 @@ export default function RepositorySummary({
               )}
 
               {(profile.applications?.length > 0 || profile.packages?.length > 0) && (
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                  <div className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                    Applications & Packages (
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="font-mono text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                    Applications &amp; Packages (
                     {(profile.applications?.length || 0) + (profile.packages?.length || 0)})
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono text-[11px]">
@@ -419,7 +416,7 @@ export default function RepositorySummary({
                       .map((pkg) => (
                         <span
                           key={pkg.manifestPath}
-                          className="rounded border border-cyan-400/20 bg-cyan-500/[0.06] px-2 py-0.5 text-cyan-100"
+                          className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800"
                         >
                           {pkg.path}
                         </span>
@@ -430,11 +427,11 @@ export default function RepositorySummary({
             </div>
 
             {Array.isArray(profile.warnings) && profile.warnings.length > 0 && (
-              <div className="mt-4 rounded-xl border border-amber-400/25 bg-amber-500/[0.06] p-3.5 font-mono text-[11px] text-amber-200">
-                <div className="text-[10px] font-semibold tracking-wider text-amber-300 uppercase">
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 font-mono text-[11px] text-amber-800">
+                <div className="text-[10px] font-semibold tracking-wider text-amber-700 uppercase">
                   Profile Warnings ({profile.warnings.length})
                 </div>
-                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-amber-100/90">
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
                   {profile.warnings
                     .filter((w) => typeof w === 'string' && w.trim())
                     .slice(0, 6)
@@ -445,7 +442,7 @@ export default function RepositorySummary({
                     ))}
                 </ul>
                 {profile.warnings.length > 6 && (
-                  <p className="mt-1 text-[10px] text-amber-300/80">
+                  <p className="mt-1 text-[10px] text-amber-700">
                     +{profile.warnings.length - 6} more warning(s)
                   </p>
                 )}
@@ -455,25 +452,25 @@ export default function RepositorySummary({
         )}
 
         {/* Language Distribution */}
-        <div className="mt-8 rounded-2xl border border-white/[0.07] bg-black/30 p-6">
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-cyan-300" />
-              <h3 className="font-display text-sm font-semibold tracking-wide text-white uppercase">
+              <Layers className="h-4 w-4 text-[#394eff]" />
+              <h3 className="font-display text-sm font-bold tracking-wide text-slate-950 uppercase">
                 Language Distribution
               </h3>
             </div>
-            <span className="font-mono text-xs text-zinc-500">
+            <span className="font-mono text-xs text-slate-500">
               {languageEntries.length} detected
             </span>
           </div>
 
           {languageEntries.length > 0 ? (
             <>
-              <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+              <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
                 {languageEntries.map(([lang, count]) => {
                   const pct = totalSupported > 0 ? (count / totalSupported) * 100 : 0;
-                  const barColor = LANGUAGE_COLORS[lang] || 'bg-zinc-400';
+                  const barColor = LANGUAGE_COLORS[lang] || 'bg-slate-400';
                   return (
                     <div
                       key={lang}
@@ -485,18 +482,18 @@ export default function RepositorySummary({
                 })}
               </div>
 
-              <div className="mt-5 flex flex-wrap gap-2.5">
+              <div className="mt-4 flex flex-wrap gap-2">
                 {languageEntries.map(([lang, count]) => {
                   const pct = totalSupported > 0 ? ((count / totalSupported) * 100).toFixed(1) : '0';
-                  const dotColor = LANGUAGE_COLORS[lang] || 'bg-zinc-400';
+                  const dotColor = LANGUAGE_COLORS[lang] || 'bg-slate-400';
                   return (
                     <div
                       key={lang}
-                      className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 font-mono text-xs text-zinc-200"
+                      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-mono text-xs text-slate-700"
                     >
                       <span className={`h-2 w-2 rounded-full ${dotColor}`} />
-                      <span className="capitalize">{lang}</span>
-                      <span className="text-zinc-500">
+                      <span className="capitalize font-medium text-slate-900">{lang}</span>
+                      <span className="text-slate-500">
                         {count} ({pct}%)
                       </span>
                     </div>
@@ -505,7 +502,7 @@ export default function RepositorySummary({
               </div>
             </>
           ) : (
-            <p className="mt-4 text-sm text-zinc-500">
+            <p className="mt-4 text-sm text-slate-500">
               No supported source files were found in this repository.
             </p>
           )}

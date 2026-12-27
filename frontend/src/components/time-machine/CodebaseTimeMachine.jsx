@@ -80,26 +80,27 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
 
   return (
     <section className="animate-fade-up mx-auto max-w-7xl px-6 pb-20">
-      <div className="liquid-glass rounded-3xl p-6 md:p-8">
+      <div className="overflow-hidden rounded-3xl border border-white/[0.1] bg-[#09090c] shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0d0e13] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Clock className="h-4 w-4 text-cyan-300" />
-            <span className="font-mono text-xs font-medium text-white uppercase tracking-wider">
+            <span className="font-mono text-xs font-semibold tracking-wider text-white uppercase">
               Codebase Time Machine — Change-Impact Simulator
             </span>
           </div>
-          <span className="font-mono text-[11px] text-zinc-500">
+          <span className="font-mono text-[11px] text-zinc-400">
             Predicts downstream impact before you edit
           </span>
         </div>
 
+        <div className="p-6">
         {/* Target Input Form */}
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3 sm:flex-row">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
           <select
             value={targetType}
             onChange={(e) => setTargetType(e.target.value)}
-            className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-cyan-400/50"
+            className="rounded-xl border border-white/15 bg-[#12141e] px-3 py-2.5 font-mono text-xs text-zinc-100 outline-none focus:border-sky-400/70"
           >
             <option value="auto">Auto Detect</option>
             <option value="file">File Path</option>
@@ -112,13 +113,13 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
             onChange={(e) => setTargetValue(e.target.value)}
             disabled={isAnalyzing}
             placeholder="e.g. authService.js or authenticateUser"
-            className="flex-1 rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-cyan-400/50"
+            className="flex-1 rounded-xl border border-white/15 bg-[#12141e] px-4 py-2.5 font-mono text-xs text-white placeholder-zinc-400 outline-none focus:border-sky-400/70"
           />
 
           <button
             type="submit"
             disabled={isAnalyzing}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 font-mono text-xs font-medium text-black transition hover:bg-cyan-100 disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 font-mono text-xs font-semibold text-black transition hover:bg-cyan-100 disabled:opacity-60 cursor-pointer"
           >
             {isAnalyzing ? (
               <>
@@ -136,8 +137,8 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
 
         {/* Quick-Pick Targets from Analyzed Graph */}
         {quickTargets.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[10px] text-zinc-500 uppercase">Quick Pick:</span>
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[10px] font-semibold text-zinc-400 uppercase">Quick Pick:</span>
             {quickTargets.map((n) => (
               <button
                 key={n.id}
@@ -149,7 +150,7 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
                   setTargetValue(val);
                   executeAnalysis(type, val);
                 }}
-                className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition hover:border-cyan-400/40 hover:text-white cursor-pointer"
+                className="rounded-lg border border-white/12 bg-[#141622] px-2.5 py-1 font-mono text-[11px] text-zinc-200 transition hover:border-sky-400/50 hover:bg-sky-500/15 hover:text-white cursor-pointer"
               >
                 {n.type === 'file' ? n.relativePath : n.label}
               </button>
@@ -223,12 +224,13 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
           </div>
         ) : (
           !candidates && (
-            <div className="mt-8 flex h-48 items-center justify-center rounded-2xl border border-white/[0.06] bg-black/25 px-6 text-center font-mono text-xs text-zinc-500">
+            <div className="mt-8 flex h-48 items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0d0e14] px-6 text-center font-mono text-xs text-zinc-400">
               Select a file or symbol above to simulate change impact, inspect transitive
               dependents, and generate a file-by-file implementation plan.
             </div>
           )
         )}
+        </div>
       </div>
     </section>
   );

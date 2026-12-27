@@ -132,40 +132,41 @@ export default function BugInvestigator({
 
   return (
     <section className="mx-auto mb-16 max-w-7xl px-6">
-      <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-6 backdrop-blur-md">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+      <div className="overflow-hidden rounded-3xl border border-white/[0.1] bg-[#09090c] shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0d0e13] px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#A78BFA]/35 bg-[#A78BFA]/12 text-[#A78BFA]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-400/40 bg-violet-500/15 text-violet-300">
               <Bug className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">Structured Bug Investigator</h2>
-              <p className="font-mono text-xs text-zinc-400">
+              <h2 className="font-display text-base font-bold text-white">Structured Bug Investigator</h2>
+              <p className="font-mono text-xs text-zinc-300">
                 Evidence-grounded investigation for{' '}
-                <span className="text-[#A78BFA]">{repositoryName || 'active repository'}</span>{' '}
+                <span className="font-semibold text-violet-300">{repositoryName || 'active repository'}</span>{' '}
                 using JS/TS & Python tracebacks, routes, and execution paths
               </p>
             </div>
           </div>
-          <span className="font-mono text-[10px] text-zinc-500 uppercase">
+          <span className="font-mono text-[10px] font-medium text-zinc-400 uppercase">
             Read-only diagnosis · No auto-edits
           </span>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3 font-mono text-xs">
+        <div className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-3 font-mono text-xs">
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             placeholder="Describe the bug (e.g. GitHub OAuth login fails or does not sync user session with backend)"
-            className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50"
+            className="w-full rounded-xl border border-white/15 bg-[#12141e] px-4 py-2.5 text-white placeholder-zinc-400 outline-none focus:border-violet-400/70"
           />
 
           <div className="grid gap-3 sm:grid-cols-12">
             <select
               value={method}
               onChange={(e) => setMethod(e.target.value)}
-              className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-zinc-200 outline-none focus:border-[#A78BFA]/50 sm:col-span-2"
+              className="rounded-xl border border-white/15 bg-[#12141e] px-3 py-2.5 text-zinc-100 outline-none focus:border-violet-400/70 sm:col-span-2"
             >
               <option value="">Any method</option>
               <option value="GET">GET</option>
@@ -179,14 +180,14 @@ export default function BugInvestigator({
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
               placeholder="Failing endpoint (optional, e.g. /api/auth/login)"
-              className="rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50 sm:col-span-5"
+              className="rounded-xl border border-white/15 bg-[#12141e] px-4 py-2.5 text-white placeholder-zinc-400 outline-none focus:border-violet-400/70 sm:col-span-5"
             />
             <input
               type="text"
               value={errorMessage}
               onChange={(e) => setErrorMessage(e.target.value)}
               placeholder="Error message (optional, e.g. Cannot read properties of undefined)"
-              className="rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-white placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50 sm:col-span-5"
+              className="rounded-xl border border-white/15 bg-[#12141e] px-4 py-2.5 text-white placeholder-zinc-400 outline-none focus:border-violet-400/70 sm:col-span-5"
             />
           </div>
 
@@ -195,7 +196,7 @@ export default function BugInvestigator({
             onChange={(e) => setStackTrace(e.target.value)}
             rows={4}
             placeholder="Paste JS/TS stack trace or Python traceback (optional, never executed)..."
-            className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-2.5 text-[11px] text-zinc-200 placeholder-zinc-500 outline-none focus:border-[#A78BFA]/50"
+            className="w-full rounded-xl border border-white/15 bg-[#12141e] px-4 py-2.5 text-[11px] text-zinc-100 placeholder-zinc-400 outline-none focus:border-violet-400/70"
           />
 
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -203,9 +204,9 @@ export default function BugInvestigator({
               <button
                 type="button"
                 onClick={onOpenAssistant}
-                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-zinc-300 transition hover:bg-white/[0.07] cursor-pointer"
+                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#141622] px-3.5 py-2 text-zinc-200 transition hover:border-violet-400/50 hover:text-white cursor-pointer"
               >
-                <MessageSquare className="h-3.5 w-3.5 text-[#A78BFA]" />
+                <MessageSquare className="h-3.5 w-3.5 text-violet-300" />
                 Ask Follow-up in Assistant
               </button>
             )}
@@ -213,7 +214,7 @@ export default function BugInvestigator({
               <button
                 type="button"
                 onClick={() => setRawResult(null)}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-zinc-300 hover:bg-white/[0.07] cursor-pointer"
+                className="rounded-xl border border-white/15 bg-[#141622] px-4 py-2 text-zinc-200 hover:bg-[#1c1f2e] cursor-pointer"
               >
                 Clear Results
               </button>
@@ -221,7 +222,7 @@ export default function BugInvestigator({
             <button
               type="submit"
               disabled={loading}
-              className="aevryn-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 font-semibold text-white transition disabled:opacity-50 cursor-pointer"
+              className="aevryn-btn-blue inline-flex items-center gap-2 rounded-xl px-5 py-2.5 font-semibold text-white transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -239,7 +240,7 @@ export default function BugInvestigator({
         </form>
 
         {errorMsg && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 font-mono text-xs text-rose-200">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-3 font-mono text-xs text-rose-100">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{errorMsg}</span>
@@ -248,7 +249,7 @@ export default function BugInvestigator({
               type="button"
               onClick={runInvestigation}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300/30 bg-rose-500/15 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-500/25 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300/35 bg-rose-500/20 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-500/30 cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               Retry
@@ -257,7 +258,7 @@ export default function BugInvestigator({
         )}
 
         {!result && !loading && (
-          <div className="mt-6 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-6 text-center font-mono text-xs text-zinc-500">
+          <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#0d0e14] px-4 py-8 text-center font-mono text-xs text-zinc-400">
             Submit a bug description, endpoint, error message, or JS/TS/Python traceback to inspect findings, evidence, and validated execution paths.
           </div>
         )}
@@ -677,6 +678,7 @@ export default function BugInvestigator({
           </div>
         )}
       </div>
+    </div>
     </section>
   );
 }
