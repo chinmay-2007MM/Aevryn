@@ -238,10 +238,18 @@ function calibrateConfidence(validated, intent, context, internalEvidence = null
       !context?.repository?.summary?.pendingFiles
   );
 
-  // Overview without visible citations: cap HIGH -> MEDIUM when grounded by profile metadata
+  // Overview questions now return visible validated citations by default.
+  // If zero internal/validated evidence exists, do not present misleading medium/high confidence.
   if (intent.isGeneralOverview && !intent.wantsCodeEvidence) {
-    if (validated.confidence === 'high') {
-      validated.confidence = hasProfileGrounding ? 'medium' : 'low';
+    if (!hasInternalEvidence) {
+      validated.confidence = 'low';
+      if (!validated.limitations.some((l) => /evidence|unverified|source/i.test(l))) {
+        validated.limitations.push(
+          'No supporting repository source citations could be verified for this overview.'
+        );
+      }
+    } else if (validated.confidence === 'high' && !hasProfileGrounding) {
+      validated.confidence = 'medium';
     }
     return validated;
   }
@@ -355,33 +363,70 @@ function stripMarkdownFences(rawText) {
 }
 
 function buildAllowedEvidenceLookup(context) {
-  const allowedFiles = new Set(context.repository?.files || []);
+  const realFiles =
+    context.discoveredFileSet instanceof Set
+      ? context.discoveredFileSet
+      : Array.isArray(context.discoveredFiles)
+        ? new Set(context.discoveredFiles.map((f) => (typeof f === 'string' ? f : f?.relativePath)).filter(Boolean))
+        : null;
+
+  const isRealAllowedRepoPath = (filePath) => {
+    if (!filePath || typeof filePath !== 'string' || isExcludedContextPath(filePath)) {
+      return false;
+    }
+    if (realFiles && !realFiles.has(filePath)) {
+      return false;
+    }
+    return true;
+  };
+
+  const allowedFiles = new Set();
   const excerptBounds = new Map();
+  const addAllowed = (filePath) => {
+    if (isRealAllowedRepoPath(filePath)) {
+      allowedFiles.add(filePath);
+    }
+  };
+
+  for (const filePath of context.repository?.files || []) {
+    addAllowed(filePath);
+  }
+
+  // Include legitimate README, manifest, and entry-point paths from repository profile
+  // even when they fall beyond the first 60 discovered files in context.repository.files.
+  const profile = context.repository?.profile;
+  if (profile) {
+    if (profile.readmePath && (profile.readmeSummary || (context.sourceExcerpts || []).some((e) => e.filePath === profile.readmePath))) {
+      addAllowed(profile.readmePath);
+    }
+    for (const manifestPath of profile.manifestPaths || []) {
+      addAllowed(manifestPath);
+    }
+    for (const entryPath of profile.entryPoints || []) {
+      addAllowed(entryPath);
+    }
+  }
 
   for (const node of context.matchedNodes || []) {
-    if (node.relativePath && !isExcludedContextPath(node.relativePath)) {
-      allowedFiles.add(node.relativePath);
-    }
+    addAllowed(node.relativePath);
   }
 
   for (const sig of context.architectureSignals || []) {
-    if (sig.relativePath && !isExcludedContextPath(sig.relativePath)) {
-      allowedFiles.add(sig.relativePath);
-    }
+    addAllowed(sig.relativePath);
   }
 
   for (const link of context.crossLanguageLinks || []) {
-    if (link.sourcePath && !isExcludedContextPath(link.sourcePath)) allowedFiles.add(link.sourcePath);
-    if (link.targetPath && !isExcludedContextPath(link.targetPath)) allowedFiles.add(link.targetPath);
-    if (link.targetHandlerPath && !isExcludedContextPath(link.targetHandlerPath)) allowedFiles.add(link.targetHandlerPath);
+    addAllowed(link.sourcePath);
+    addAllowed(link.targetPath);
+    addAllowed(link.targetHandlerPath);
   }
   for (const link of context.restApiLinks || []) {
-    if (link.sourcePath && !isExcludedContextPath(link.sourcePath)) allowedFiles.add(link.sourcePath);
-    if (link.targetPath && !isExcludedContextPath(link.targetPath)) allowedFiles.add(link.targetPath);
+    addAllowed(link.sourcePath);
+    addAllowed(link.targetPath);
   }
 
   for (const excerpt of context.sourceExcerpts || []) {
-    if (excerpt.filePath && !isExcludedContextPath(excerpt.filePath)) {
+    if (isRealAllowedRepoPath(excerpt.filePath)) {
       allowedFiles.add(excerpt.filePath);
       excerptBounds.set(excerpt.filePath, {
         lineStart: excerpt.lineStart,
@@ -418,6 +463,7 @@ function validateAndSanitizeModelOutput(rawText, context) {
         'Model output was not valid structured JSON; file and line evidence could not be verified.',
       ],
       followUpSuggestions: [],
+      droppedEvidenceCount: 0,
     };
   }
 
@@ -428,11 +474,16 @@ function validateAndSanitizeModelOutput(rawText, context) {
 
   const rawEvidence = Array.isArray(parsed.evidence) ? parsed.evidence : [];
   const evidence = [];
+  let droppedEvidenceCount = 0;
 
   for (const item of rawEvidence) {
-    if (!item || typeof item !== 'object') continue;
+    if (!item || typeof item !== 'object') {
+      droppedEvidenceCount += 1;
+      continue;
+    }
     const filePath = typeof item.filePath === 'string' ? item.filePath.trim() : '';
     if (!filePath || isExcludedContextPath(filePath) || !allowedFiles.has(filePath)) {
+      droppedEvidenceCount += 1;
       continue;
     }
 
@@ -496,6 +547,7 @@ function validateAndSanitizeModelOutput(rawText, context) {
     confidence,
     limitations,
     followUpSuggestions,
+    droppedEvidenceCount,
   };
 }
 
@@ -540,11 +592,21 @@ function buildDeterministicChatFallback(context, question, providerError, intent
   if (profile.readmeSummary) {
     lines.push(`\nFrom documentation: ${profile.readmeSummary}`);
     if (profile.readmePath) {
+      const readmeExcerpt = (context?.sourceExcerpts || []).find(
+        (ex) => ex?.filePath === profile.readmePath
+      );
+      const readmeLineStart = readmeExcerpt?.lineStart || 1;
+      const readmeLineEnd = readmeExcerpt
+        ? Math.min(
+            readmeExcerpt.totalLines || readmeExcerpt.lineEnd || 1,
+            readmeExcerpt.lineEnd || readmeLineStart
+          )
+        : 1;
       filesReferencedSet.add(profile.readmePath);
       evidence.push({
         filePath: profile.readmePath,
-        lineStart: 1,
-        lineEnd: 25,
+        lineStart: readmeLineStart,
+        lineEnd: readmeLineEnd,
         description: 'README overview describing project purpose and structure.',
       });
     }
@@ -610,11 +672,18 @@ function buildDeterministicChatFallback(context, question, providerError, intent
     }
   }
 
+  const internalEvidenceCount = evidence.length;
+  const internalFilesCount = filesReferencedSet.size;
+  const shouldSuppressFallbackCitations =
+    intent?.queryMode === QUERY_MODES.FOLLOW_UP && !intent?.wantsCodeEvidence;
+  const visibleEvidence = shouldSuppressFallbackCitations ? [] : evidence;
+  const visibleFiles = shouldSuppressFallbackCitations ? [] : Array.from(filesReferencedSet);
+
   return {
     answer: lines.join('\n'),
-    evidence,
-    filesReferenced: Array.from(filesReferencedSet),
-    confidence: evidence.length > 0 || profile.readmeSummary || profile.frameworks?.length ? 'medium' : 'low',
+    evidence: visibleEvidence,
+    filesReferenced: visibleFiles,
+    confidence: internalEvidenceCount > 0 ? 'medium' : 'low',
     limitations: [
       `AI synthesis is temporarily unavailable (${diagnosticCode}); showing a grounded summary from repository metadata and analysis.`,
     ],
@@ -627,6 +696,12 @@ function buildDeterministicChatFallback(context, question, providerError, intent
     fallbackUsed: true,
     providerDiagnostic: diagnosticCode,
     reusedTracesCount: context?.matchingTraces?.length || 0,
+    droppedEvidenceCount: 0,
+    _internalEvidence: {
+      count: internalEvidenceCount,
+      filesCount: internalFilesCount,
+      files: Array.from(filesReferencedSet),
+    },
   };
 }
 
@@ -715,8 +790,14 @@ export async function askRepositoryAssistant(session, question, deps = {}) {
         fallbackUsed: false,
         providerDiagnostic: null,
         reusedTracesCount: 0,
+        droppedEvidenceCount: 0,
       };
-      const conversationContext = updateConversationMemory(session, trimmedQuestion, intent, lowResult);
+      const conversationContext = {
+        ...updateConversationMemory(session, trimmedQuestion, intent, lowResult),
+        internalEvidenceCount: 0,
+        internalFilesCount: 0,
+        visibleEvidenceCount: 0,
+      };
       return { ...lowResult, conversationContext };
     }
   }
@@ -732,8 +813,19 @@ export async function askRepositoryAssistant(session, question, deps = {}) {
       deps.geminiDeps || {}
     );
   } catch (err) {
-    const fallback = buildDeterministicChatFallback(context, trimmedQuestion, err, intent);
-    const conversationContext = updateConversationMemory(session, trimmedQuestion, intent, fallback);
+    const rawFallback = buildDeterministicChatFallback(context, trimmedQuestion, err, intent);
+    const { _internalEvidence, ...fallback } = rawFallback;
+    const internalCount = _internalEvidence?.count ?? fallback.evidence.length;
+    const internalFilesCount = _internalEvidence?.filesCount ?? fallback.filesReferenced.length;
+    const memorySeed = _internalEvidence?.files?.length
+      ? { ...fallback, filesReferenced: _internalEvidence.files }
+      : fallback;
+    const conversationContext = {
+      ...updateConversationMemory(session, trimmedQuestion, intent, memorySeed),
+      internalEvidenceCount: internalCount,
+      internalFilesCount,
+      visibleEvidenceCount: fallback.evidence.length,
+    };
     return { ...fallback, conversationContext };
   }
 
@@ -760,11 +852,10 @@ export async function askRepositoryAssistant(session, question, deps = {}) {
 
   // Enforce conditional evidence presentation:
   // - general_knowledge: never include artificial repository citations
-  // - isGeneralOverview (unless user explicitly asked for code/files): omit citation dumps
+  // - repository_overview: KEEP validated citations visible by default
   // - follow_up (unless user explicitly asked for code/implementation): avoid repeating evidence dumps
   const shouldSuppressVisibleCitations =
     intent.queryMode === QUERY_MODES.GENERAL_KNOWLEDGE ||
-    (intent.isGeneralOverview && !intent.wantsCodeEvidence) ||
     (intent.queryMode === QUERY_MODES.FOLLOW_UP && !intent.wantsCodeEvidence);
 
   if (shouldSuppressVisibleCitations) {

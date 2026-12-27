@@ -413,7 +413,7 @@ test('Stage 1B.9A.1 (1-5, 10): sequential auth conversation stays on auth topic 
     assert.ok(captured[captured.length - 1].contents.includes('"requestedTechnology":"Express"'));
     assert.deepEqual(expressRes.evidence, []);
 
-    // 7. General overview hides visible citation dump while still grounding internally
+    // 7. General overview returns validated visible citations by default (and remembers discussed files)
     const overviewRes = await askRepositoryAssistant(
       session,
       'Hey, can you explain what this project is about?',
@@ -430,8 +430,9 @@ test('Stage 1B.9A.1 (1-5, 10): sequential auth conversation stays on auth topic 
         })),
       }
     );
-    assert.deepEqual(overviewRes.evidence, []);
-    assert.deepEqual(overviewRes.filesReferenced, []);
+    assert.equal(overviewRes.evidence.length, 1);
+    assert.equal(overviewRes.evidence[0].filePath, 'README.md');
+    assert.deepEqual(overviewRes.filesReferenced, ['README.md']);
     assert.ok(session.conversationMemory.discussedFiles.includes('README.md'));
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
@@ -547,7 +548,7 @@ test('Stage 1B.9A.3: Express -> auth topic transition, 5 explanation follow-ups,
       assert.equal(intent.queryMode, QUERY_MODES.FOLLOW_UP);
     }
 
-    // Repository overview with zero visible evidence must NOT return HIGH confidence
+    // Repository overview returns validated visible README citation by default
     const ov = await askRepositoryAssistant(
       session,
       "Hey, can you explain what this project is about? I'm exploring it for the first time.",
@@ -564,8 +565,11 @@ test('Stage 1B.9A.3: Express -> auth topic transition, 5 explanation follow-ups,
         })),
       }
     );
-    assert.deepEqual(ov.evidence, []);
-    assert.equal(ov.confidence, 'medium');
+    assert.equal(ov.evidence.length, 1);
+    assert.equal(ov.evidence[0].filePath, 'README.md');
+    assert.equal(ov.conversationContext.visibleEvidenceCount, 1);
+    assert.equal(ov.conversationContext.internalEvidenceCount, 1);
+    assert.equal(ov.confidence, 'high');
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

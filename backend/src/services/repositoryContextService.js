@@ -864,49 +864,150 @@ export async function retrieveRepositoryContext(session, question, options = {})
     .map(([relPath]) => relPath);
 
   const rawProfile = session?.profile || session?.analysis?.profile || null;
+  const safeDiscoveredFileSet = new Set(
+    discoveredFiles
+      .map((f) => f.relativePath)
+      .filter((p) => !isExcludedContextPath(p))
+  );
+
+  const MANIFEST_BASENAMES = new Set([
+    'package.json',
+    'pyproject.toml',
+    'setup.py',
+    'setup.cfg',
+    'requirements.txt',
+    'pipfile',
+    'cargo.toml',
+    'go.mod',
+    'pom.xml',
+    'build.gradle',
+    'composer.json',
+    'gemfile',
+    'manage.py',
+  ]);
+  const ENTRYPOINT_BASENAMES = new Set([
+    'main.py',
+    'app.py',
+    'wsgi.py',
+    'asgi.py',
+    'server.js',
+    'server.ts',
+    'index.js',
+    'index.ts',
+    'main.js',
+    'main.ts',
+    'app.js',
+    'app.ts',
+  ]);
+
+  const discoveredManifestPaths = [];
+  const discoveredReadmePaths = [];
+  const discoveredEntryCandidates = [];
+  const normalizedProjectStem = String(rawProfile?.projectName || session?.name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+  for (const f of discoveredFiles) {
+    if (isExcludedContextPath(f.relativePath)) continue;
+    const parts = f.relativePath.split('/');
+    const depth = parts.length;
+    const base = parts[parts.length - 1].toLowerCase();
+    if (/^readme(\.(?:md|rst|txt))?$/.test(base) && depth <= 2) {
+      discoveredReadmePaths.push(f.relativePath);
+    } else if (MANIFEST_BASENAMES.has(base) && depth <= 2) {
+      discoveredManifestPaths.push(f.relativePath);
+    } else if (depth === 1) {
+      const stem = base.replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]/g, '');
+      if (
+        ENTRYPOINT_BASENAMES.has(base) ||
+        (normalizedProjectStem &&
+          normalizedProjectStem.includes(stem) &&
+          stem.length >= 3 &&
+          /\.(py|js|mjs|cjs|ts|go|rs)$/.test(base))
+      ) {
+        discoveredEntryCandidates.push(f.relativePath);
+      }
+    }
+  }
+
+  // Prefer root-level README / manifests first
+  const sortByDepthThenPath = (a, b) => {
+    const da = a.split('/').length;
+    const db = b.split('/').length;
+    if (da !== db) return da - db;
+    return a.localeCompare(b);
+  };
+  discoveredReadmePaths.sort(sortByDepthThenPath);
+  discoveredManifestPaths.sort(sortByDepthThenPath);
+  discoveredEntryCandidates.sort(sortByDepthThenPath);
+
+  const manifestPaths = Array.from(
+    new Set([
+      ...(rawProfile?.pythonManifests || [])
+        .map((m) => m.path)
+        .filter((p) => p && safeDiscoveredFileSet.has(p)),
+      ...discoveredManifestPaths,
+    ])
+  ).slice(0, 12);
+
+  const profileEntryPoints = (rawProfile?.entryPoints || [])
+    .map((e) => e.path)
+    .filter((p) => p && safeDiscoveredFileSet.has(p));
+  const resolvedEntryPaths =
+    profileEntryPoints.length > 0 ? profileEntryPoints : discoveredEntryCandidates;
+
   const shouldIncludeProfileDocs =
     broadArchitecture ||
     (candidateFilePaths.length === 0 && Boolean(rawProfile || discoveredFiles.length > 0));
 
   if (shouldIncludeProfileDocs) {
-    const priorityDocs = [];
-    if (rawProfile?.readme?.path && !isExcludedContextPath(rawProfile.readme.path)) {
-      priorityDocs.push(rawProfile.readme.path);
+    const readmePriority = [];
+    if (rawProfile?.readme?.path && safeDiscoveredFileSet.has(rawProfile.readme.path)) {
+      readmePriority.push(rawProfile.readme.path);
     }
-    for (const f of discoveredFiles) {
-      const base = path.posix.basename(f.relativePath).toLowerCase();
-      if (
-        !isExcludedContextPath(f.relativePath) &&
-        (base === 'readme.md' ||
-          base === 'package.json' ||
-          base === 'pyproject.toml' ||
-          base === 'manage.py')
-      ) {
-        const depth = f.relativePath.split('/').length;
-        if (depth <= 2) {
-          priorityDocs.push(f.relativePath);
+    for (const p of discoveredReadmePaths) {
+      if (!readmePriority.includes(p)) readmePriority.push(p);
+    }
+
+    const overviewPriorityDocs = Array.from(
+      new Set([
+        ...readmePriority.slice(0, 1),
+        ...manifestPaths.slice(0, 2),
+        ...resolvedEntryPaths.slice(0, 2),
+      ])
+    );
+
+    if (questionIntent.isGeneralOverview) {
+      // Reserve up to min(3, maxExcerptFiles) leading slots for README, primary manifest, and entry point
+      // while keeping the remaining slots for the highest-scoring source files.
+      const reservedCount = Math.min(overviewPriorityDocs.length, Math.max(1, Math.min(3, maxExcerptFiles)));
+      const merged = [];
+      for (const docPath of overviewPriorityDocs.slice(0, reservedCount)) {
+        if (!merged.includes(docPath)) {
+          merged.push(docPath);
+          recordFileReason(docPath, 'repository_profile');
         }
       }
-    }
-    for (const docPath of priorityDocs) {
-      if (!candidateFilePaths.includes(docPath) && candidateFilePaths.length < MAX_EXCERPT_FILES) {
-        const isReadme = /^readme(\.[a-z0-9]+)?$/i.test(path.posix.basename(docPath));
-        if (questionIntent.isGeneralOverview && isReadme) {
-          candidateFilePaths.unshift(docPath);
-        } else if (candidateFilePaths.length === 0) {
-          candidateFilePaths.push(docPath);
-        } else {
-          candidateFilePaths.push(docPath);
+      for (const relPath of candidateFilePaths) {
+        if (merged.length >= maxExcerptFiles) break;
+        if (!merged.includes(relPath)) merged.push(relPath);
+      }
+      for (const docPath of overviewPriorityDocs.slice(reservedCount)) {
+        if (merged.length >= maxExcerptFiles) break;
+        if (!merged.includes(docPath)) {
+          merged.push(docPath);
+          recordFileReason(docPath, 'repository_profile');
         }
-        recordFileReason(docPath, 'repository_profile');
-      } else if (
-        questionIntent.isGeneralOverview &&
-        candidateFilePaths.length >= MAX_EXCERPT_FILES &&
-        !candidateFilePaths.includes(docPath)
-      ) {
-        // Ensure README gets included for general overview questions
-        if (/^readme\.md$/i.test(path.posix.basename(docPath))) {
-          candidateFilePaths[candidateFilePaths.length - 1] = docPath;
+      }
+      candidateFilePaths.length = 0;
+      candidateFilePaths.push(...merged);
+    } else {
+      const priorityDocs = Array.from(
+        new Set([...readmePriority, ...manifestPaths, ...resolvedEntryPaths.slice(0, 2)])
+      );
+      for (const docPath of priorityDocs) {
+        if (!candidateFilePaths.includes(docPath) && candidateFilePaths.length < maxExcerptFiles) {
+          candidateFilePaths.push(docPath);
           recordFileReason(docPath, 'repository_profile');
         }
       }
@@ -979,10 +1080,15 @@ export async function retrieveRepositoryContext(session, question, options = {})
         readmeSummary: rawProfile.readme?.summary
           ? rawProfile.readme.summary.slice(0, 600)
           : null,
+        manifestPaths,
         topLevelDirs,
       }
-    : topLevelDirs.length > 0
-      ? { topLevelDirs }
+    : topLevelDirs.length > 0 || manifestPaths.length > 0
+      ? {
+          ...(manifestPaths.length > 0 ? { manifestPaths } : {}),
+          ...(resolvedEntryPaths.length > 0 ? { entryPoints: resolvedEntryPaths.slice(0, 8) } : {}),
+          topLevelDirs,
+        }
       : null;
 
   return {
@@ -1007,5 +1113,6 @@ export async function retrieveRepositoryContext(session, question, options = {})
     matchingImpacts,
     unresolvedDependencies,
     sourceExcerpts,
+    discoveredFileSet: safeDiscoveredFileSet,
   };
 }

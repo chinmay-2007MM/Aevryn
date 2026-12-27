@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { askRepositoryChat } from '../services/api';
+import { resolveEvidenceState } from '../utils/assistantEvidence';
 
 const SUGGESTED_QUESTIONS = [
   'Explain the architecture of this repository.',
@@ -26,6 +27,8 @@ const CONFIDENCE_STYLES = {
   high: 'border-[#A78BFA]/40 bg-[#A78BFA]/15 text-[#A78BFA]',
   medium: 'border-amber-400/40 bg-amber-500/15 text-amber-300',
   low: 'border-rose-400/40 bg-rose-500/15 text-rose-300',
+  unverified: 'border-rose-400/50 bg-rose-500/20 text-rose-200',
+  general: 'border-sky-400/35 bg-sky-500/15 text-sky-200',
 };
 
 export default function RepositoryAssistant({
@@ -93,6 +96,8 @@ export default function RepositoryAssistant({
           fallbackUsed: Boolean(data.fallbackUsed),
           providerDiagnostic: data.providerDiagnostic || null,
           reusedTracesCount: data.reusedTracesCount || 0,
+          droppedEvidenceCount: data.droppedEvidenceCount || 0,
+          conversationContext: data.conversationContext || null,
         },
       ]);
 
@@ -225,14 +230,15 @@ export default function RepositoryAssistant({
             }
 
             const isEvOpen = Boolean(expandedEvidence[msg.id]);
+            const evidenceState = resolveEvidenceState(msg);
             const confClass =
-              CONFIDENCE_STYLES[msg.confidence] || CONFIDENCE_STYLES.medium;
+              CONFIDENCE_STYLES[evidenceState.badgeTone] || CONFIDENCE_STYLES.low;
 
             return (
               <div key={msg.id} className="flex justify-start">
                 <div className="w-full max-w-4xl rounded-2xl border border-white/[0.12] bg-[#12141d] p-5 shadow-md">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Bot className="h-4 w-4 text-violet-300" />
                       <span className="font-mono text-xs font-semibold text-white">
                         Aevryn Assistant
@@ -240,8 +246,13 @@ export default function RepositoryAssistant({
                       <span
                         className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${confClass}`}
                       >
-                        {msg.confidence} confidence
+                        {evidenceState.badgeLabel}
                       </span>
+                      {evidenceState.mode === 'suppressed' && (
+                        <span className="rounded-md border border-violet-400/35 bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] text-violet-200">
+                          Internal grounding: {evidenceState.internalEvidenceCount} source{evidenceState.internalEvidenceCount === 1 ? '' : 's'} · citations hidden
+                        </span>
+                      )}
                       {msg.reusedTracesCount > 0 && (
                         <span className="rounded-md border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] text-cyan-200">
                           Reused {msg.reusedTracesCount} trace{msg.reusedTracesCount > 1 ? 's' : ''}
@@ -265,6 +276,16 @@ export default function RepositoryAssistant({
                     {msg.text}
                   </div>
 
+                  {evidenceState.showUnverifiedWarning && (
+                    <div className="mt-3 flex items-start gap-2 rounded-lg border border-rose-400/35 bg-rose-500/12 px-3 py-2 font-mono text-[11px] text-rose-100">
+                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-300" />
+                      <span>
+                        <strong className="font-semibold text-rose-200">Unverified:</strong>{' '}
+                        No supporting repository evidence was returned for this answer. Treat claims here as unconfirmed.
+                      </span>
+                    </div>
+                  )}
+
                   {/* Evidence Toggle */}
                   <div className="mt-4">
                     <button
@@ -277,12 +298,12 @@ export default function RepositoryAssistant({
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 text-violet-300" />
                       )}
-                      Code Evidence ({msg.evidence.length}) & Files ({msg.filesReferenced.length})
+                      Code Evidence ({evidenceState.visibleEvidenceCount}) & Files ({evidenceState.visibleFilesCount})
                     </button>
 
                     {isEvOpen && (
                       <div className="mt-3 space-y-3 rounded-xl border border-white/[0.1] bg-[#090b10] p-3.5 font-mono text-xs">
-                        {msg.evidence.length > 0 ? (
+                        {evidenceState.mode === 'visible' && msg.evidence.length > 0 ? (
                           <div className="space-y-2">
                             {msg.evidence.map((ev, idx) => (
                               <button
@@ -320,9 +341,23 @@ export default function RepositoryAssistant({
                               </button>
                             ))}
                           </div>
+                        ) : evidenceState.mode === 'suppressed' ? (
+                          <p className="text-[11px] leading-relaxed text-violet-200">
+                            Grounded in {evidenceState.internalEvidenceCount} internal evidence item
+                            {evidenceState.internalEvidenceCount === 1 ? '' : 's'} across{' '}
+                            {evidenceState.internalFilesCount} file
+                            {evidenceState.internalFilesCount === 1 ? '' : 's'}. Inline citations are
+                            hidden for this conversational follow-up — ask for the implementation or
+                            source code to view them.
+                          </p>
+                        ) : evidenceState.isGeneralKnowledge ? (
+                          <p className="text-[11px] text-zinc-300">
+                            General programming concept explanation — no repository citations apply.
+                          </p>
                         ) : (
-                          <p className="text-[11px] text-zinc-400">
-                            No specific line-level evidence items were returned for this answer.
+                          <p className="text-[11px] text-rose-200">
+                            Unverified: no supporting line-level or file-level repository evidence was
+                            returned for this answer.
                           </p>
                         )}
 

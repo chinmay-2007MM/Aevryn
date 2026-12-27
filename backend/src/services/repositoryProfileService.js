@@ -517,6 +517,35 @@ function matchesWorkspacePattern(dirPath, pattern) {
   return cleanDir === cleanPattern;
 }
 
+function stripMarkdownBadgeNoise(line) {
+  let cleaned = String(line || '').trim();
+  if (!cleaned) return '';
+  // Skip code fences, HTML comments, pure setext underlines, and pure horizontal rules
+  if (
+    cleaned.startsWith('```') ||
+    /^<!--.*-->$/.test(cleaned) ||
+    /^[=\-*_]{3,}$/.test(cleaned)
+  ) {
+    return '';
+  }
+  // Remove linked Markdown badges: [![alt](img)](link)
+  cleaned = cleaned.replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '');
+  // Remove standalone Markdown images/badges: ![alt](img)
+  cleaned = cleaned.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+  // Remove HTML badge/image wrappers: <a ...><img ...></a> and standalone <img ...>
+  cleaned = cleaned.replace(/<a\b[^>]*>\s*<img\b[^>]*>\s*<\/a>/gi, '');
+  cleaned = cleaned.replace(/<img\b[^>]*>/gi, '');
+  // Remove bare alignment/wrapper tags commonly used around badges
+  cleaned = cleaned.replace(/<\/?(?:p|div|span|center|br)\b[^>]*>/gi, '');
+  // Collapse whitespace left behind after stripping badges
+  cleaned = cleaned.replace(/\s{2,}/g, ' ').trim();
+  // Drop leftover punctuation/separators only (e.g. "|" or "-")
+  if (!cleaned || /^[|\-•·/\\]+$/.test(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
+
 function extractReadmeInfo(readmePath, content) {
   const normalized = String(content || '').trim();
   if (!normalized) {
@@ -533,16 +562,34 @@ function extractReadmeInfo(readmePath, content) {
   const lines = normalized.split(/\r?\n/);
   const headings = [];
   const summaryLines = [];
+  let inCodeBlock = false;
+  let inHtmlComment = false;
 
   for (const line of lines) {
-    const headingMatch = /^#{1,3}\s+(.+)$/.exec(line.trim());
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+    if (inCodeBlock) continue;
+
+    if (inHtmlComment) {
+      if (trimmed.includes('-->')) inHtmlComment = false;
+      continue;
+    }
+    if (trimmed.startsWith('<!--')) {
+      if (!trimmed.includes('-->')) inHtmlComment = true;
+      continue;
+    }
+
+    const headingMatch = /^#{1,3}\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       headings.push(headingMatch[1].trim());
       continue;
     }
     if (summaryLines.join(' ').length < MAX_README_SUMMARY_CHARS) {
-      const clean = line.trim();
-      if (clean && !clean.startsWith('![') && !clean.startsWith('```')) {
+      const clean = stripMarkdownBadgeNoise(trimmed);
+      if (clean) {
         summaryLines.push(clean);
       }
     }
