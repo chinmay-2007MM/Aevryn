@@ -8,6 +8,12 @@ import apiRoutes, { createApiRouter } from './routes/index.js';
 export function createApp(options = {}) {
   const app = express();
 
+  const trustProxy = options.trustProxy !== undefined ? options.trustProxy : env.trustProxy;
+  if (trustProxy === true) {
+    throw new Error('Insecure trustProxy configuration: boolean true is forbidden.');
+  }
+  app.set('trust proxy', trustProxy);
+
   app.use(helmet());
   app.use(
     cors({
@@ -49,6 +55,7 @@ export function createApp(options = {}) {
       success: false,
       error: isInternal ? 'Internal Server Error' : err.message || 'Internal Server Error',
       code: err.code || 'INTERNAL_ERROR',
+      ...(err.previewQuota ? { previewQuota: err.previewQuota } : {}),
     });
   });
 

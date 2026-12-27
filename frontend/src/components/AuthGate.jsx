@@ -1,8 +1,14 @@
 import { useState } from 'react';
-import { AlertCircle, KeyRound, Loader2, Lock, LogIn, UserPlus } from 'lucide-react';
+import { AlertCircle, ArrowLeft, KeyRound, Loader2, Lock, LogIn, UserPlus } from 'lucide-react';
 import { loginAccount, registerAccount } from '../services/api';
 
-export default function AuthGate({ inviteRequired = false, onAuthenticated, sessionNotice = '' }) {
+export default function AuthGate({
+  inviteRequired = false,
+  onAuthenticated,
+  onCancel = null,
+  cancelLabel = 'Back to Workspace',
+  sessionNotice = '',
+}) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,6 +63,16 @@ export default function AuthGate({ inviteRequired = false, onAuthenticated, sess
   return (
     <section className="mx-auto max-w-md px-6 py-16">
       <div className="rounded-2xl border border-white/[0.08] bg-black/50 p-6 backdrop-blur-md">
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[11px] text-zinc-300 transition hover:border-white/25 hover:text-white cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {cancelLabel}
+          </button>
+        )}
         <div className="flex items-center gap-3 border-b border-white/[0.07] pb-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#B8F227]/35 bg-[#B8F227]/12 text-[#B8F227]">
             <Lock className="h-5 w-5" />

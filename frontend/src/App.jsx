@@ -17,6 +17,7 @@ import AuthGate from './components/AuthGate';
 import {
   apiClient,
   cancelRepositoryAnalysis,
+  deleteRepository,
   fetchAnalysisStatus,
   fetchAuthConfig,
   fetchCurrentUser,
@@ -25,6 +26,7 @@ import {
   logoutAccount,
   startRepositoryAnalysis,
 } from './services/api';
+import { executeWorkspaceReset } from './utils/previewActions';
 
 const VALID_PAGES = new Set(['landing', 'workspace', 'release', 'about']);
 
@@ -50,6 +52,11 @@ export default function App() {
   const [inviteRequired, setInviteRequired] = useState(false);
   const [authUser, setAuthUser] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [previewQuota, setPreviewQuota] = useState(null);
+  const [isDeletingPreview, setIsDeletingPreview] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const deletingPreviewRef = useRef(false);
   const pollTimerRef = useRef(null);
 
   const stopPolling = useCallback(() => {
@@ -110,9 +117,10 @@ export default function App() {
       (error) => {
         const status = error?.response?.status;
         const url = String(error?.config?.url || '');
-        if (authEnabled && status === 401 && !url.includes('/api/auth/')) {
+        if (authEnabled && authUser && status === 401 && !url.includes('/api/auth/')) {
           setAuthUser(null);
           setSessionNotice('Your session expired. Please sign in again.');
+          setShowAuthModal(true);
           stopPolling();
         }
         return Promise.reject(error);
@@ -121,7 +129,7 @@ export default function App() {
     return () => {
       apiClient.interceptors.response.eject(interceptorId);
     };
-  }, [authEnabled, stopPolling]);
+  }, [authEnabled, authUser, stopPolling]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -138,6 +146,10 @@ export default function App() {
     if (VALID_PAGES.has(pageId)) {
       setActivePage(pageId);
       window.location.hash = pageId;
+      if (pageId === 'workspace') {
+        setShowAuthModal(false);
+        setSessionNotice('');
+      }
     }
     if (tabId) {
       setActiveWorkspaceTab(tabId);
@@ -233,11 +245,20 @@ export default function App() {
     setGraph(null);
     setAnalysisJob(null);
     setAnalysisError('');
+    setDeleteError('');
     setActiveWorkspaceTab('architecture');
+    setPreviewQuota(
+      repo?.previewMode
+        ? { used: 0, remaining: repo.previewChatLimit || 5, limit: repo.previewChatLimit || 5 }
+        : null
+    );
     runAstAnalysis(repo);
   };
 
-  const handleReset = () => {
+  const isAnonymousPreview = authEnabled && !authUser;
+  const requiresSignIn = authEnabled && !authUser;
+
+  const clearWorkspaceState = useCallback(() => {
     stopPolling();
     setIngestedRepo(null);
     setAnalysis(null);
@@ -246,12 +267,39 @@ export default function App() {
     setIsAnalyzing(false);
     setAnalysisError('');
     setCodeViewerTarget(null);
-  };
+    setPreviewQuota(null);
+    setDeleteError('');
+  }, [stopPolling]);
+
+  const handleReset = useCallback(() => {
+    executeWorkspaceReset({
+      isAnonymousPreview,
+      repositoryId: ingestedRepo?.id || null,
+      deleteRepositoryFn: deleteRepository,
+      resetState: clearWorkspaceState,
+      inFlightRef: deletingPreviewRef,
+      setIsDeleting: setIsDeletingPreview,
+      setDeleteError,
+    });
+  }, [clearWorkspaceState, ingestedRepo?.id, isAnonymousPreview]);
 
   const handleAuthenticated = (user) => {
     setAuthUser(user);
     setSessionNotice('');
+    setShowAuthModal(false);
+    setPreviewQuota(null);
+    setDeleteError('');
   };
+
+  const handleRequireAuth = (notice = 'Sign in or register to unlock this feature.') => {
+    setSessionNotice(notice);
+    setShowAuthModal(true);
+  };
+
+  const handleCancelAuth = useCallback(() => {
+    setShowAuthModal(false);
+    setSessionNotice('');
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -261,10 +309,22 @@ export default function App() {
     }
     setAuthUser(null);
     setSessionNotice('');
-    handleReset();
+    setShowAuthModal(false);
+    clearWorkspaceState();
+  };
+  const gatedTabNotice = {
+    dataflow: 'Sign in to use Data-Flow Tracing.',
+    timemachine: 'Sign in to use Codebase Time Machine and change-impact planning.',
+    investigate: 'Sign in to use the structured Bug Investigator.',
   };
 
-  const requiresSignIn = authEnabled && !authUser;
+  const handleSelectWorkspaceTab = (tabId) => {
+    if (isAnonymousPreview && gatedTabNotice[tabId]) {
+      handleRequireAuth(gatedTabNotice[tabId]);
+      return;
+    }
+    setActiveWorkspaceTab(tabId);
+  };
 
   return (
     <div className="relative flex min-h-screen flex-col text-zinc-100">
@@ -287,21 +347,24 @@ export default function App() {
           </div>
         )}
 
-        {activePage === 'workspace' && authReady && requiresSignIn && (
+        {activePage === 'workspace' && authReady && showAuthModal && requiresSignIn && (
           <AuthGate
             inviteRequired={inviteRequired}
             onAuthenticated={handleAuthenticated}
+            onCancel={handleCancelAuth}
             sessionNotice={sessionNotice}
           />
         )}
 
-        {activePage === 'workspace' && authReady && !requiresSignIn && (
+        {activePage === 'workspace' && authReady && !(showAuthModal && requiresSignIn) && (
           <div className="animate-fade-up">
             <HeroSection
               health={health}
               healthError={healthError}
               onRefreshHealth={loadHealth}
               onRepositoryIngested={handleRepositoryIngested}
+              isAnonymousPreview={isAnonymousPreview}
+              onRequireAuth={handleRequireAuth}
             />
             <RepositorySummary
               repository={ingestedRepo}
@@ -312,13 +375,16 @@ export default function App() {
               onRunAnalysis={() => runAstAnalysis(ingestedRepo)}
               onCancelAnalysis={cancelAstAnalysis}
               onReset={handleReset}
+              isDeleting={isDeletingPreview}
+              deleteError={deleteError}
+              resetLabel={isAnonymousPreview ? 'Delete Preview & Reset' : 'Ingest Another'}
             />
 
             {graph && (
               <div className="mx-auto mb-6 flex max-w-7xl flex-wrap items-center gap-2 px-6">
                 <button
                   type="button"
-                  onClick={() => setActiveWorkspaceTab('architecture')}
+                  onClick={() => handleSelectWorkspaceTab('architecture')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'architecture'
                       ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
@@ -329,7 +395,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveWorkspaceTab('dataflow')}
+                  onClick={() => handleSelectWorkspaceTab('dataflow')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'dataflow'
                       ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
@@ -340,7 +406,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveWorkspaceTab('timemachine')}
+                  onClick={() => handleSelectWorkspaceTab('timemachine')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'timemachine'
                       ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
@@ -351,7 +417,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveWorkspaceTab('assistant')}
+                  onClick={() => handleSelectWorkspaceTab('assistant')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'assistant'
                       ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
@@ -362,7 +428,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveWorkspaceTab('investigate')}
+                  onClick={() => handleSelectWorkspaceTab('investigate')}
                   className={`rounded-xl border px-4 py-2 font-mono text-xs transition cursor-pointer ${
                     activeWorkspaceTab === 'investigate'
                       ? 'border-[#B8F227]/50 bg-[#B8F227]/15 text-white'
@@ -407,6 +473,10 @@ export default function App() {
                 repositoryName={ingestedRepo.name}
                 onOpenArchitecture={() => setActiveWorkspaceTab('architecture')}
                 onOpenSource={setCodeViewerTarget}
+                isAnonymousPreview={isAnonymousPreview}
+                previewQuota={previewQuota}
+                onPreviewQuotaChange={setPreviewQuota}
+                onRequireAuth={handleRequireAuth}
               />
             )}
             {graph && activeWorkspaceTab === 'investigate' && (
@@ -430,6 +500,7 @@ export default function App() {
           <AuthGate
             inviteRequired={inviteRequired}
             onAuthenticated={handleAuthenticated}
+            onCancel={() => handleNavigate('workspace')}
             sessionNotice={sessionNotice}
           />
         )}

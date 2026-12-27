@@ -8,6 +8,7 @@ import { readSessionSourceFile } from '../services/repositoryFileService.js';
 import {
   beginSessionOperation,
   cleanupIngestionSession,
+  countActiveAnonymousSessions,
   endSessionOperation,
   getAnalysisJob,
   getIngestionSession,
@@ -21,8 +22,10 @@ import {
   saveTraceToSession,
   updateAnalysisJob,
 } from '../services/sessionStore.js';
+import { env } from '../config/env.js';
 
 function ownerOpts(req) {
+  if (req.principal) return { principal: req.principal };
   return req.auth?.userId ? { ownerUserId: req.auth.userId } : {};
 }
 
@@ -75,13 +78,39 @@ export async function handleDeleteRepository(req, res, next) {
 export async function handleGithubIngest(req, res, next) {
   try {
     const { repositoryUrl } = req.body || {};
+    const isAnonPreview = req.principal?.type === 'anonymous_preview';
+
+    if (isAnonPreview) {
+      const activeCount = countActiveAnonymousSessions(req.principal.anonTokenHash);
+      if (activeCount >= env.preview.maxActiveRepos) {
+        res.status(409).json({
+          success: false,
+          error:
+            'You already have an active preview repository. Delete it or sign in to analyze multiple repositories.',
+          code: 'ANON_ACTIVE_REPO_LIMIT',
+        });
+        return;
+      }
+    }
+
     const repository = await ingestGithubRepository(repositoryUrl, {
-      ownerUserId: req.auth?.userId || null,
+      ownerUserId: isAnonPreview ? null : (req.auth?.userId || null),
+      sessionType: isAnonPreview ? 'anonymous_preview' : 'authenticated',
+      anonTokenHash: isAnonPreview ? req.principal.anonTokenHash : null,
+      ttlMs: isAnonPreview ? env.preview.sessionTtlMs : null,
+      maxChatQuestions: isAnonPreview ? env.preview.maxChatQuestions : null,
     });
 
     res.status(200).json({
       success: true,
-      repository,
+      repository: isAnonPreview
+        ? {
+            ...repository,
+            previewMode: true,
+            previewTtlMs: env.preview.sessionTtlMs,
+            previewChatLimit: env.preview.maxChatQuestions,
+          }
+        : repository,
     });
   } catch (err) {
     next(err);

@@ -10,6 +10,7 @@ import {
   createAdminMiddleware,
   createAuthMiddleware,
   createOriginGuard,
+  createPreviewAccessMiddleware,
 } from '../middleware/auth.js';
 
 export function createApiRouter(options = {}) {
@@ -27,6 +28,20 @@ export function createApiRouter(options = {}) {
       authService: options.authService,
       enforceAuth: options.enforceAuth,
     });
+  const previewOrAuth =
+    options.previewOrAuth ||
+    createPreviewAccessMiddleware({
+      authService: options.authService,
+      enforceAuth: options.enforceAuth,
+      allowCreateAnon: false,
+    });
+  const previewCreateOrAuth =
+    options.previewCreateOrAuth ||
+    createPreviewAccessMiddleware({
+      authService: options.authService,
+      enforceAuth: options.enforceAuth,
+      allowCreateAnon: true,
+    });
   const originGuard =
     options.originGuard ||
     createOriginGuard({
@@ -38,10 +53,19 @@ export function createApiRouter(options = {}) {
 
   router.use('/auth', createAuthRouter({ limiters, requireAuth, originGuard }));
 
-  // All repository, nested resource, and Flagsmith endpoints enforce Origin guard + auth
-  router.use('/repos', originGuard, requireAuth, createRepositoryRouter({ limiters }));
-  router.use('/repos', originGuard, requireAuth, createFeatureReleaseRouter({ limiters, requireAdmin }));
-  router.use('/repos', originGuard, requireAuth, createRepositoryChatRouter({ limiters }));
+  // Mount /repos routers with per-route auth so preview routes (/ingest/github, /analyze*, /graph, /analysis,
+  // /files/content, /chat, DELETE /:id) do not get blocked by featureReleaseRoutes' requireAuth middleware.
+  router.use(
+    '/repos',
+    originGuard,
+    createRepositoryRouter({ limiters, requireAuth, previewOrAuth, previewCreateOrAuth })
+  );
+  router.use(
+    '/repos',
+    originGuard,
+    createFeatureReleaseRouter({ limiters, requireAuth, requireAdmin })
+  );
+  router.use('/repos', originGuard, createRepositoryChatRouter({ limiters, requireAuth, previewOrAuth }));
   router.use('/flagsmith', requireAuth, limiters.general, flagsmithRoutes);
 
   return router;

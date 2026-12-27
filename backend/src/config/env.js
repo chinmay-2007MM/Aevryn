@@ -40,6 +40,29 @@ export function parseHostEnv(rawValue, defaultValue = '0.0.0.0') {
   return host || defaultValue;
 }
 
+/**
+ * Strictly parses TRUST_PROXY. Never accepts boolean "true" (arbitrary proxy chains).
+ * Allowed: empty/false, "loopback", or an integer hop count from 1 to 3.
+ */
+export function parseTrustProxyEnv(rawValue) {
+  if (rawValue === undefined || rawValue === null || String(rawValue).trim() === '') {
+    return false;
+  }
+  const value = String(rawValue).trim().toLowerCase();
+  if (value === 'false' || value === '0') {
+    return false;
+  }
+  if (value === 'loopback') {
+    return 'loopback';
+  }
+  if (/^[1-3]$/.test(value)) {
+    return Number(value);
+  }
+  throw new Error(
+    'Invalid environment variable TRUST_PROXY: expected false, loopback, or an integer hop count between 1 and 3 (boolean true is forbidden).'
+  );
+}
+
 const organisationApiKey =
   process.env.FLAGSMITH_ORGANISATION_API_KEY ||
   process.env.FLAGSMITH_MANAGEMENT_API_TOKEN ||
@@ -50,6 +73,7 @@ export const env = {
   host: parseHostEnv(process.env.HOST),
   nodeEnv: process.env.NODE_ENV || 'development',
   frontendOrigin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+  trustProxy: parseTrustProxyEnv(process.env.TRUST_PROXY),
   shutdownTimeoutMs: parsePositiveIntEnv(
     'SHUTDOWN_TIMEOUT_MS',
     process.env.SHUTDOWN_TIMEOUT_MS,
@@ -200,6 +224,62 @@ export const env = {
         15
       ),
     },
+    anonIngestion: {
+      windowMs: parsePositiveIntEnv(
+        'RATE_LIMIT_ANON_INGESTION_WINDOW_MS',
+        process.env.RATE_LIMIT_ANON_INGESTION_WINDOW_MS,
+        FIFTEEN_MINUTES_MS
+      ),
+      max: parsePositiveIntEnv(
+        'RATE_LIMIT_ANON_INGESTION_MAX',
+        process.env.RATE_LIMIT_ANON_INGESTION_MAX,
+        3
+      ),
+    },
+    anonAnalysis: {
+      windowMs: parsePositiveIntEnv(
+        'RATE_LIMIT_ANON_ANALYSIS_WINDOW_MS',
+        process.env.RATE_LIMIT_ANON_ANALYSIS_WINDOW_MS,
+        FIFTEEN_MINUTES_MS
+      ),
+      max: parsePositiveIntEnv(
+        'RATE_LIMIT_ANON_ANALYSIS_MAX',
+        process.env.RATE_LIMIT_ANON_ANALYSIS_MAX,
+        10
+      ),
+    },
+    anonAi: {
+      windowMs: parsePositiveIntEnv(
+        'RATE_LIMIT_ANON_AI_WINDOW_MS',
+        process.env.RATE_LIMIT_ANON_AI_WINDOW_MS,
+        FIFTEEN_MINUTES_MS
+      ),
+      max: parsePositiveIntEnv(
+        'RATE_LIMIT_ANON_AI_MAX',
+        process.env.RATE_LIMIT_ANON_AI_MAX,
+        6
+      ),
+    },
+  },
+  preview: {
+    cookieName:
+      (process.env.ANON_COOKIE_NAME || 'repomind_anon_session').trim() ||
+      'repomind_anon_session',
+    sessionTtlMs: parsePositiveIntEnv(
+      'ANON_SESSION_TTL_MS',
+      process.env.ANON_SESSION_TTL_MS,
+      20 * 60 * 1000
+    ),
+    maxChatQuestions: parsePositiveIntEnv(
+      'ANON_MAX_CHAT_QUESTIONS',
+      process.env.ANON_MAX_CHAT_QUESTIONS,
+      5
+    ),
+    maxActiveRepos: parsePositiveIntEnv(
+      'ANON_MAX_ACTIVE_REPOS',
+      process.env.ANON_MAX_ACTIVE_REPOS,
+      1
+    ),
   },
   auth: {
     cookieName: (process.env.AUTH_COOKIE_NAME || 'repomind_session').trim() || 'repomind_session',

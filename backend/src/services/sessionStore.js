@@ -30,10 +30,30 @@ export function isSessionExpired(
   ttlMs = env.ingestion.sessionTtlMs
 ) {
   if (!session) return true;
+  const hasSessionTtl = Number.isSafeInteger(session.ttlMs) && session.ttlMs > 0;
+  const hasArgTtl = Number.isSafeInteger(ttlMs) && ttlMs > 0;
+  const effectiveTtl =
+    hasSessionTtl && hasArgTtl
+      ? Math.min(session.ttlMs, ttlMs)
+      : hasSessionTtl
+        ? session.ttlMs
+        : ttlMs;
   const referenceIso = session.lastActivityAt || session.createdAt;
   const referenceMs = Date.parse(referenceIso);
   if (Number.isNaN(referenceMs)) return true;
-  return nowMs - referenceMs >= ttlMs;
+  return nowMs - referenceMs >= effectiveTtl;
+}
+
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || a.length === 0) {
+    return false;
+  }
+  if (!/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b)) {
+    return false;
+  }
+  const bufA = Buffer.from(a, 'hex');
+  const bufB = Buffer.from(b, 'hex');
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 }
 
 function touchSession(session, nowMs = Date.now()) {
@@ -50,9 +70,18 @@ export async function createIngestionSession({
   source,
   tempDirRoot,
   ownerUserId = null,
+  sessionType = 'authenticated',
+  anonTokenHash = null,
+  ttlMs = null,
+  maxChatQuestions = null,
   sourceMetadata = {},
   nowMs = Date.now(),
 }) {
+  const isAnonPreview = sessionType === 'anonymous_preview';
+  if (isAnonPreview && !anonTokenHash) {
+    throw new Error('Anonymous preview sessions require a hashed anonymous token.');
+  }
+
   const id = crypto.randomUUID();
   const rootDir = tempDirRoot ? path.resolve(tempDirRoot) : env.ingestion.tempDir;
   const storageLocationId = id;
@@ -61,7 +90,8 @@ export async function createIngestionSession({
   await fs.mkdir(tempDir, { recursive: true });
 
   const timestamp = resolveNowIso(nowMs);
-  const storage = getConfiguredRepositoryStorage();
+  // Anonymous preview sessions NEVER create PostgreSQL repository records.
+  const storage = isAnonPreview ? null : getConfiguredRepositoryStorage();
   if (storage) {
     try {
       await storage.create({
@@ -80,9 +110,26 @@ export async function createIngestionSession({
     }
   }
 
+  const resolvedTtlMs =
+    Number.isSafeInteger(ttlMs) && ttlMs > 0
+      ? ttlMs
+      : isAnonPreview
+        ? env.preview.sessionTtlMs
+        : env.ingestion.sessionTtlMs;
+
   const session = {
     id,
-    ownerUserId,
+    ownerUserId: isAnonPreview ? null : ownerUserId,
+    sessionType: isAnonPreview ? 'anonymous_preview' : 'authenticated',
+    anonTokenHash: isAnonPreview ? anonTokenHash : null,
+    ttlMs: resolvedTtlMs,
+    chatCount: 0,
+    maxChatQuestions:
+      isAnonPreview
+        ? (Number.isSafeInteger(maxChatQuestions) && maxChatQuestions > 0
+            ? maxChatQuestions
+            : env.preview.maxChatQuestions)
+        : null,
     name,
     source,
     sourceMetadata,
@@ -126,6 +173,10 @@ export async function createIngestionSession({
 }
 
 export async function updatePersistedRepositoryLifecycle(id, lifecycleStatus) {
+  const session = sessions.get(id);
+  if (session?.sessionType === 'anonymous_preview') {
+    return null;
+  }
   const storage = getConfiguredRepositoryStorage();
   if (!storage) return null;
   return storage.updateLifecycle(id, lifecycleStatus);
@@ -307,8 +358,77 @@ export function getAnalysisJob(id, options = {}) {
 
 export function isSessionOwnedBy(session, ownerUserId) {
   if (!session || !ownerUserId || typeof ownerUserId !== 'string') return false;
+  if (session.sessionType === 'anonymous_preview') return false;
   // Legacy repositories with NULL owner are inaccessible to authenticated users.
   return Boolean(session.ownerUserId && session.ownerUserId === ownerUserId);
+}
+
+export function isSessionAccessibleByPrincipal(session, principal) {
+  if (!session || !principal || typeof principal !== 'object') return false;
+  if (principal.type === 'authenticated') {
+    return isSessionOwnedBy(session, principal.userId);
+  }
+  if (principal.type === 'anonymous_preview') {
+    if (session.sessionType !== 'anonymous_preview' || session.ownerUserId !== null) {
+      return false;
+    }
+    return timingSafeEqualHex(session.anonTokenHash, principal.anonTokenHash);
+  }
+  return false;
+}
+
+export function countActiveAnonymousSessions(
+  anonTokenHash,
+  nowMs = Date.now(),
+  ttlMs = env.preview.sessionTtlMs
+) {
+  if (!anonTokenHash) return 0;
+  let count = 0;
+  for (const session of sessions.values()) {
+    if (session.cleaningUp || session.sessionType !== 'anonymous_preview') continue;
+    if (isSessionExpired(session, nowMs, ttlMs)) continue;
+    if (timingSafeEqualHex(session.anonTokenHash, anonTokenHash)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Concurrency-safe atomic reservation of one anonymous preview AI question slot.
+ * Always called synchronously BEFORE awaiting Gemini so parallel requests cannot bypass quota.
+ */
+export function reservePreviewChatQuota(session) {
+  if (!session || session.sessionType !== 'anonymous_preview') {
+    return { allowed: true, quota: null };
+  }
+  const limit = session.maxChatQuestions ?? env.preview.maxChatQuestions;
+  const current = Number.isSafeInteger(session.chatCount) ? session.chatCount : 0;
+  if (current >= limit) {
+    return {
+      allowed: false,
+      quota: { used: current, remaining: 0, limit },
+    };
+  }
+  session.chatCount = current + 1;
+  touchSession(session);
+  return {
+    allowed: true,
+    quota: {
+      used: session.chatCount,
+      remaining: Math.max(0, limit - session.chatCount),
+      limit,
+    },
+  };
+}
+
+export function getPreviewChatQuota(session) {
+  if (!session || session.sessionType !== 'anonymous_preview') {
+    return null;
+  }
+  const limit = session.maxChatQuestions ?? env.preview.maxChatQuestions;
+  const used = Number.isSafeInteger(session.chatCount) ? session.chatCount : 0;
+  return { used, remaining: Math.max(0, limit - used), limit };
 }
 
 export function listSessionsForOwner(ownerUserId, options = {}) {
@@ -316,7 +436,8 @@ export function listSessionsForOwner(ownerUserId, options = {}) {
   const ttlMs = options.ttlMs ?? env.ingestion.sessionTtlMs;
   const list = [];
   for (const session of sessions.values()) {
-    if (session.cleaningUp || isSessionExpired(session, nowMs, ttlMs)) continue;
+    if (session.cleaningUp || session.sessionType === 'anonymous_preview') continue;
+    if (isSessionExpired(session, nowMs, ttlMs)) continue;
     if (ownerUserId !== undefined && !isSessionOwnedBy(session, ownerUserId)) continue;
     list.push({
       id: session.id,
@@ -337,10 +458,16 @@ export function getIngestionSession(id, options = {}) {
     return null;
   }
 
-  // Enforce ownership whenever caller supplies an ownerUserId (always set when auth is enabled).
+  // Enforce strict principal isolation (never allows auth <-> anon or legacy NULL-owner cross-access).
   // Returns null so unauthorized and missing repositories produce identical 404 responses.
-  if (options.ownerUserId !== undefined && !isSessionOwnedBy(session, options.ownerUserId)) {
-    return null;
+  if (options.principal !== undefined) {
+    if (!isSessionAccessibleByPrincipal(session, options.principal)) {
+      return null;
+    }
+  } else if (options.ownerUserId !== undefined) {
+    if (!isSessionOwnedBy(session, options.ownerUserId)) {
+      return null;
+    }
   }
 
   const nowMs = options.nowMs ?? Date.now();
@@ -402,7 +529,11 @@ export async function cleanupIngestionSession(id, options = {}) {
     return { cleaned: false, skipped: true, reason: 'SESSION_NOT_FOUND' };
   }
 
-  if (options.ownerUserId !== undefined && !isSessionOwnedBy(session, options.ownerUserId)) {
+  if (options.principal !== undefined) {
+    if (!isSessionAccessibleByPrincipal(session, options.principal)) {
+      return { cleaned: false, skipped: true, reason: 'SESSION_NOT_FOUND' };
+    }
+  } else if (options.ownerUserId !== undefined && !isSessionOwnedBy(session, options.ownerUserId)) {
     return { cleaned: false, skipped: true, reason: 'SESSION_NOT_FOUND' };
   }
 
@@ -449,7 +580,8 @@ export async function cleanupIngestionSession(id, options = {}) {
       }
     }
 
-    const storage = getConfiguredRepositoryStorage();
+    const storage =
+      session.sessionType === 'anonymous_preview' ? null : getConfiguredRepositoryStorage();
     if (storage) {
       try {
         await storage.deleteById(id);

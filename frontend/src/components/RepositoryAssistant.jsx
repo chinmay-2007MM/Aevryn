@@ -33,6 +33,10 @@ export default function RepositoryAssistant({
   repositoryName,
   onOpenArchitecture,
   onOpenSource,
+  isAnonymousPreview = false,
+  previewQuota = null,
+  onPreviewQuotaChange = null,
+  onRequireAuth = null,
 }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -66,6 +70,9 @@ export default function RepositoryAssistant({
 
     try {
       const res = await askRepositoryChat(repositoryId, questionText);
+      if (res?.previewQuota && onPreviewQuotaChange) {
+        onPreviewQuotaChange(res.previewQuota);
+      }
       const data = res?.data || {};
       const assistantId = `assistant-${Date.now()}`;
 
@@ -93,6 +100,9 @@ export default function RepositoryAssistant({
         setExpandedEvidence((prev) => ({ ...prev, [assistantId]: true }));
       }
     } catch (err) {
+      if (err?.response?.data?.previewQuota && onPreviewQuotaChange) {
+        onPreviewQuotaChange(err.response.data.previewQuota);
+      }
       setErrorMsg(
         err?.response?.data?.error ||
           err?.message ||
@@ -152,6 +162,29 @@ export default function RepositoryAssistant({
             </button>
           </div>
         </div>
+
+        {/* Preview Privacy Disclosure & Quota */}
+        {isAnonymousPreview && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-500/[0.06] px-3.5 py-2.5 font-mono text-[11px] text-amber-200">
+            <span>
+              Preview mode: relevant code excerpts and your question are sent to Google Gemini to generate grounded answers.
+              {previewQuota && (
+                <span className="ml-2 font-semibold text-white">
+                  {previewQuota.remaining} / {previewQuota.limit} questions remaining.
+                </span>
+              )}
+            </span>
+            {previewQuota?.remaining === 0 && onRequireAuth && (
+              <button
+                type="button"
+                onClick={() => onRequireAuth('Sign in or register to continue asking AI questions.')}
+                className="rounded-lg bg-[#B8F227] px-3 py-1 text-[10px] font-semibold text-black hover:bg-[#c8fa48] cursor-pointer"
+              >
+                Sign In to Continue
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Suggested Questions */}
         {messages.length === 0 && (

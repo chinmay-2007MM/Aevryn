@@ -42,6 +42,9 @@ export default function RepositorySummary({
   onRunAnalysis,
   onCancelAnalysis,
   onReset,
+  isDeleting = false,
+  deleteError = '',
+  resetLabel = 'Ingest Another',
 }) {
   if (!repository) {
     return null;
@@ -118,9 +121,17 @@ export default function RepositorySummary({
             <button
               type="button"
               onClick={onReset}
-              className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 font-mono text-xs text-zinc-300 transition hover:border-white/25 hover:text-white cursor-pointer"
+              disabled={isDeleting}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 font-mono text-xs text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-60 cursor-pointer"
             >
-              Ingest Another
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                resetLabel
+              )}
             </button>
           </div>
         </div>
@@ -166,6 +177,13 @@ export default function RepositorySummary({
                 }}
               />
             </div>
+          </div>
+        )}
+
+        {deleteError && (
+          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>{deleteError}</span>
           </div>
         )}
 

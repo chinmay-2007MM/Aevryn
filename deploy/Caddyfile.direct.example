@@ -1,0 +1,25 @@
+# Direct HTTPS staging deployment template (no Cloudflare Tunnel).
+# Topology: Public browser -> Caddy HTTPS (ports 80/443) -> 127.0.0.1:5000 Express
+# Keep PostgreSQL bound to 127.0.0.1 only; do not expose ports 5000 or 5432 publicly.
+# Replace staging.example.com with your real domain pointing to this VM's public IP.
+#
+# When Caddy terminates TLS directly from the public internet, it safely sets
+# X-Forwarded-For and X-Forwarded-Proto for the loopback Express upstream.
+# Pair this template with:
+#   TRUST_PROXY=loopback
+# For Cloudflare Tunnel -> Caddy -> Express, use deploy/Caddyfile instead and
+# configure trusted_proxies in Caddy before trusting forwarded client IPs.
+
+staging.example.com {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:5000
+	}
+
+	handle {
+		root * /opt/repomind/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

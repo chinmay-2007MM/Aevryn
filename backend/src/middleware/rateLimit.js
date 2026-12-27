@@ -45,6 +45,9 @@ export function createApiRateLimiters(overrides = {}) {
   const aiCfg = { ...env.rateLimits.aiAndAnalysis, ...overrides.aiAndAnalysis };
   const releaseCfg = { ...env.rateLimits.releaseMutations, ...overrides.releaseMutations };
   const authCfg = { ...env.rateLimits.auth, ...overrides.auth };
+  const anonIngestionCfg = { ...env.rateLimits.anonIngestion, ...overrides.anonIngestion };
+  const anonAnalysisCfg = { ...env.rateLimits.anonAnalysis, ...overrides.anonAnalysis };
+  const anonAiCfg = { ...env.rateLimits.anonAi, ...overrides.anonAi };
 
   return {
     general: createCategoryRateLimiter('general', {
@@ -71,6 +74,24 @@ export function createApiRateLimiters(overrides = {}) {
       ...authCfg,
       code: 'AUTH_RATE_LIMIT_EXCEEDED',
       message: 'Too many authentication attempts. Please wait and try again later.',
+    }),
+    anonIngestion: createCategoryRateLimiter('anonIngestion', {
+      ...anonIngestionCfg,
+      code: 'ANON_INGESTION_RATE_LIMIT_EXCEEDED',
+      message:
+        'Anonymous preview ingestion limit reached. Sign in or wait before analyzing another public repository.',
+    }),
+    anonAnalysis: createCategoryRateLimiter('anonAnalysis', {
+      ...anonAnalysisCfg,
+      code: 'ANON_ANALYSIS_RATE_LIMIT_EXCEEDED',
+      message:
+        'Anonymous preview analysis limit reached. Sign in or wait before running more repository analyses.',
+    }),
+    anonAi: createCategoryRateLimiter('anonAi', {
+      ...anonAiCfg,
+      code: 'ANON_AI_RATE_LIMIT_EXCEEDED',
+      message:
+        'Anonymous preview AI question limit reached. Sign in for more questions or try again later.',
     }),
   };
 }

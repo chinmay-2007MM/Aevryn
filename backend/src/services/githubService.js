@@ -105,6 +105,10 @@ export async function ingestGithubRepository(repositoryUrl, deps = {}) {
     name: finalValidated.repoName,
     source: 'github',
     ownerUserId: deps.ownerUserId || null,
+    sessionType: deps.sessionType || 'authenticated',
+    anonTokenHash: deps.anonTokenHash || null,
+    ttlMs: deps.ttlMs ?? null,
+    maxChatQuestions: deps.maxChatQuestions ?? null,
     sourceMetadata: { repositoryUrl: finalValidated.displayUrl },
     tempDirRoot: deps.tempDirRoot,
   });

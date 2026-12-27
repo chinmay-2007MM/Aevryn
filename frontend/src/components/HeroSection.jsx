@@ -17,6 +17,8 @@ export default function HeroSection({
   healthError,
   onRefreshHealth,
   onRepositoryIngested,
+  isAnonymousPreview = false,
+  onRequireAuth = null,
 }) {
   const [mode, setMode] = useState('github');
   const [repoUrl, setRepoUrl] = useState('');
@@ -177,6 +179,26 @@ export default function HeroSection({
                 Strict HTTPS github.com policy · Shallow clone · No script execution
               </p>
             </form>
+          ) : isAnonymousPreview ? (
+            <div className="mt-6 rounded-xl border border-white/10 bg-black/40 p-6 text-center font-mono text-xs text-zinc-300">
+              <FileArchive className="mx-auto h-6 w-6 text-[#B8F227]" />
+              <p className="mt-3 text-sm font-medium text-white">
+                Sign in to upload ZIP archives
+              </p>
+              <p className="mt-1.5 text-[11px] text-zinc-400">
+                Anonymous preview supports public GitHub URLs only. Create a free beta account to upload private ZIP archives, trace data flows, and run Bug Investigator.
+              </p>
+              {onRequireAuth && (
+                <button
+                  type="button"
+                  onClick={() => onRequireAuth('Sign in or register to upload ZIP archives.')}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#B8F227] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#c8fa48] cursor-pointer"
+                >
+                  Sign In / Register
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           ) : (
             <form onSubmit={handleZipSubmit} className="mt-6">
               <div
