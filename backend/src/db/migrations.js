@@ -90,7 +90,7 @@ export async function runMigrations(pool, options = {}) {
 export async function getMigrationStatus(pool, options = {}) {
   const migrations = await loadMigrations(options.directory);
   const tableResult = await pool.query(
-    "SELECT to_regclass('public.schema_migrations') AS table_name"
+    "SELECT to_regclass('schema_migrations') AS table_name"
   );
   if (!tableResult.rows[0]?.table_name) {
     return { status: 'pending', applied: 0, total: migrations.length };

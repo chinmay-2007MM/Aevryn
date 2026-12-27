@@ -1,6 +1,9 @@
+import pg from 'pg';
 import { env } from '../config/env.js';
 import { createRepositoryStorage, configureRepositoryStorage } from '../services/repositoryStorage.js';
 import { getMigrationStatus, runMigrations } from './migrations.js';
+
+const { Pool } = pg;
 
 let publishedStatus = Object.freeze({
   configured: env.database.configured,
@@ -37,10 +40,7 @@ export function createDatabaseRuntime(config = env.database, options = {}) {
     }
     if (initialized) return getStatus();
 
-    const poolFactory = options.poolFactory || (async (poolConfig) => {
-      const { default: pg } = await import('pg');
-      return new pg.Pool(poolConfig);
-    });
+    const poolFactory = options.poolFactory || ((poolConfig) => new Pool(poolConfig));
     try {
       pool = await poolFactory({
         connectionString: config.connectionString,
