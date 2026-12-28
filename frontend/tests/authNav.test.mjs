@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AUTH_CONFIG_UNAVAILABLE_NOTICE,
   getNavbarAuthState,
+  resolveAuthConfigState,
   resolveAuthOpenState,
   shouldShowReleaseAuthGate,
   shouldShowWorkspaceAuthGate,
@@ -19,6 +21,51 @@ test('logged-in navbar hides Log in and Sign up and shows account actions', () =
     showAuthActions: false,
     showAccountActions: true,
   });
+});
+
+test('successful auth config with authEnabled true keeps authentication enabled without a warning', () => {
+  const configState = resolveAuthConfigState({
+    success: true,
+    authEnabled: true,
+    inviteRequired: false,
+    mode: 'session_cookie',
+  });
+  const state = resolveAuthOpenState({ authConfigState: configState });
+
+  assert.equal(configState, 'enabled');
+  assert.equal(state.sessionNotice, '');
+});
+
+test('successful auth config with authEnabled false shows the PostgreSQL configuration warning', () => {
+  const configState = resolveAuthConfigState({
+    success: true,
+    authEnabled: false,
+    inviteRequired: false,
+    mode: 'dev_no_db',
+  });
+  const state = resolveAuthOpenState({ authConfigState: configState });
+
+  assert.equal(configState, 'disabled');
+  assert.match(state.sessionNotice, /Authentication requires PostgreSQL/i);
+});
+
+test('failed or invalid auth config shows backend unavailable instead of PostgreSQL disabled', () => {
+  const networkFailureState = resolveAuthConfigState(null);
+  const invalidResponseState = resolveAuthConfigState({
+    success: true,
+    authEnabled: false,
+    inviteRequired: false,
+    mode: 'session_cookie',
+  });
+  const state = resolveAuthOpenState({
+    authConfigState: networkFailureState,
+    notice: 'Sign in to continue.',
+  });
+
+  assert.equal(networkFailureState, 'unavailable');
+  assert.equal(invalidResponseState, 'unavailable');
+  assert.equal(state.sessionNotice, AUTH_CONFIG_UNAVAILABLE_NOTICE);
+  assert.doesNotMatch(state.sessionNotice, /PostgreSQL/i);
 });
 
 test('resolveAuthOpenState opens login/register mode and routes landing/about to workspace', () => {
@@ -49,11 +96,6 @@ test('resolveAuthOpenState opens login/register mode and routes landing/about to
       showAuthModal: true,
     }
   );
-
-  // Surfaces honest notice when backend auth is unavailable (dev_no_db)
-  const devState = resolveAuthOpenState({ mode: 'login', activePage: 'landing', authEnabled: false });
-  assert.equal(devState.showAuthModal, true);
-  assert.match(devState.sessionNotice, /PostgreSQL/i);
 });
 
 test('auth gate visibility obeys session state and expired session reset', () => {

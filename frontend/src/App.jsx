@@ -27,6 +27,8 @@ import {
 } from './services/api';
 import { executeWorkspaceReset } from './utils/previewActions';
 import {
+  AUTH_CONFIG_UNAVAILABLE_NOTICE,
+  resolveAuthConfigState,
   resolveAuthOpenState,
   shouldShowReleaseAuthGate,
   shouldShowWorkspaceAuthGate,
@@ -52,7 +54,8 @@ export default function App() {
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState('architecture');
   const [codeViewerTarget, setCodeViewerTarget] = useState(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authEnabled, setAuthEnabled] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(null);
+  const [authConfigState, setAuthConfigState] = useState('loading');
   const [inviteRequired, setInviteRequired] = useState(false);
   const [authUser, setAuthUser] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
@@ -94,7 +97,15 @@ export default function App() {
       try {
         const cfg = await fetchAuthConfig();
         if (cancelled) return;
-        const enabled = Boolean(cfg?.authEnabled);
+        const configState = resolveAuthConfigState(cfg);
+        setAuthConfigState(configState);
+        if (configState === 'unavailable') {
+          setAuthEnabled(null);
+          setInviteRequired(false);
+          setSessionNotice(AUTH_CONFIG_UNAVAILABLE_NOTICE);
+          return;
+        }
+        const enabled = configState === 'enabled';
         setAuthEnabled(enabled);
         setInviteRequired(Boolean(cfg?.inviteRequired));
         if (enabled) {
@@ -106,7 +117,12 @@ export default function App() {
           }
         }
       } catch {
-        // Leave authReady true so UI can display network errors cleanly
+        if (!cancelled) {
+          setAuthConfigState('unavailable');
+          setAuthEnabled(null);
+          setInviteRequired(false);
+          setSessionNotice(AUTH_CONFIG_UNAVAILABLE_NOTICE);
+        }
       } finally {
         if (!cancelled) setAuthReady(true);
       }
@@ -261,7 +277,7 @@ export default function App() {
     runAstAnalysis(repo);
   };
 
-  const isAnonymousPreview = authEnabled && !authUser;
+  const isAnonymousPreview = authEnabled === true && !authUser;
 
   const clearWorkspaceState = useCallback(() => {
     stopPolling();
@@ -298,7 +314,13 @@ export default function App() {
 
   const handleOpenAuth = useCallback(
     (mode = 'login', notice = '') => {
-      const next = resolveAuthOpenState({ mode, notice, activePage, authEnabled });
+      const next = resolveAuthOpenState({
+        mode,
+        notice,
+        activePage,
+        authEnabled,
+        authConfigState,
+      });
       setAuthInitialMode(next.authInitialMode);
       setSessionNotice(next.sessionNotice);
       setShowAuthModal(next.showAuthModal);
@@ -307,7 +329,7 @@ export default function App() {
         window.location.hash = next.activePage;
       }
     },
-    [activePage, authEnabled]
+    [activePage, authConfigState, authEnabled]
   );
 
   const handleRequireAuth = useCallback(
