@@ -7,6 +7,10 @@ import ImpactDependencyGraph from './ImpactDependencyGraph';
 import ImpactFileList from './ImpactFileList';
 import ImplementationPlan from './ImplementationPlan';
 import TestingRecommendations from './TestingRecommendations';
+import {
+  buildImpactGraphModel,
+  resolveImpactAnalysisResponse,
+} from '../../utils/timeMachineImpactGraph';
 
 export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource }) {
   const [targetType, setTargetType] = useState('auto');
@@ -17,6 +21,7 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
   const [impact, setImpact] = useState(null);
   const [aiPlan, setAiPlan] = useState(null);
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+  const impactModel = useMemo(() => impact ? buildImpactGraphModel(impact) : null, [impact]);
 
   const quickTargets = useMemo(() => {
     const nodes = graph?.nodes || [];
@@ -36,17 +41,20 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
     }
 
     setIsAnalyzing(true);
+    setImpact(null);
     try {
       const data = await runImpactAnalysis(repositoryId, {
         type,
         value: value.trim(),
       });
 
-      if (data.disambiguationRequired) {
-        setCandidates(data.candidates);
-        setImpact(null);
+      const outcome = resolveImpactAnalysisResponse(data);
+      if (outcome.kind === 'disambiguation') {
+        setCandidates(outcome.candidates);
+      } else if (outcome.kind === 'result') {
+        setImpact(outcome.impact);
       } else {
-        setImpact(data.impactAnalysis);
+        throw new Error('Impact analysis response did not include a result. Run the analysis again or check the backend connection.');
       }
     } catch (err) {
       setErrorMsg(
@@ -201,16 +209,16 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
         {/* Results */}
         {impact ? (
           <div className="mt-8 space-y-6">
-            <ImpactSummary impact={impact} />
+            <ImpactSummary impact={impact} impactModel={impactModel} />
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="lg:col-span-7">
-                <ImpactDependencyGraph impact={impact} />
+                <ImpactDependencyGraph model={impactModel} onOpenSource={onOpenSource} />
               </div>
               <div className="lg:col-span-5">
                 <RiskAssessmentPanel risk={impact.riskAssessment} />
               </div>
             </div>
-            <ImpactFileList impact={impact} onOpenSource={onOpenSource} />
+            <ImpactFileList impact={impact} impactModel={impactModel} onOpenSource={onOpenSource} />
             <ImplementationPlan
               impact={impact}
               aiPlan={aiPlan}
@@ -225,8 +233,9 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
         ) : (
           !candidates && (
             <div className="mt-8 flex h-48 items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0d0e14] px-6 text-center font-mono text-xs text-zinc-400">
-              Select a file or symbol above to simulate change impact, inspect transitive
-              dependents, and generate a file-by-file implementation plan.
+              {isAnalyzing
+                ? 'Analyzing source-supported impact paths...'
+                : 'Select a file or symbol above to simulate change impact, inspect supported dependents, and generate a file-by-file implementation plan.'}
             </div>
           )
         )}

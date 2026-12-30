@@ -1,24 +1,32 @@
 import { FileCode2, GitFork, Globe, Layers, Activity } from 'lucide-react';
+import { describeImpactTraversal } from '../../utils/timeMachineImpactGraph';
 
-export default function ImpactSummary({ impact }) {
+export default function ImpactSummary({ impact, impactModel }) {
   if (!impact) return null;
 
+  const traversal = impact.traversal;
+  const traversalNotice = describeImpactTraversal(traversal, {
+    omittedPathCount: impactModel?.omittedPathCount || 0,
+    unbackedAffectedCount: impactModel?.unbackedAffectedCount || 0,
+  });
+
+  const evidenceNodes = (impactModel?.nodes || []).filter((node) => node.id !== impact.target?.id);
   const cards = [
     {
       label: 'Direct Dependents',
-      value: impact.directDependents.length,
+      value: evidenceNodes.filter((node) => node.depth === 1).length,
       icon: GitFork,
       accent: 'text-cyan-300',
     },
     {
       label: 'Indirect Dependents',
-      value: impact.indirectDependents.length,
+      value: evidenceNodes.filter((node) => node.depth > 1).length,
       icon: Layers,
       accent: 'text-amber-300',
     },
     {
       label: 'Affected Routes',
-      value: impact.affectedRoutes.length,
+      value: evidenceNodes.filter((node) => node.type === 'api_route' && node.certainty === 'verified').length,
       icon: Globe,
       accent: 'text-emerald-300',
     },
@@ -32,6 +40,14 @@ export default function ImpactSummary({ impact }) {
 
   return (
     <div className="space-y-4">
+      {traversalNotice.incomplete && (
+        <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 font-mono text-xs text-amber-100" role="status" aria-live="polite">
+          <div className="font-semibold">{traversalNotice.title}</div>
+          <p className="mt-1 text-amber-100/80">{traversalNotice.message}</p>
+          {traversalNotice.reasons.length > 0 && <p className="mt-1 text-[11px]">Details: {traversalNotice.reasons.join(', ')}.</p>}
+          {traversalNotice.limitsText && <p className="mt-1 text-[10px] text-amber-100/65">Configured limits: {traversalNotice.limitsText}</p>}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-black/35 p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/10">
@@ -53,7 +69,7 @@ export default function ImpactSummary({ impact }) {
           </div>
         </div>
         <span className="font-mono text-[11px] text-zinc-500">
-          Analysis ID: {impact.analysisId.slice(0, 8)}
+          Analysis ID: {typeof impact.analysisId === 'string' ? impact.analysisId.slice(0, 8) : 'Unavailable'}
         </span>
       </div>
 

@@ -1,126 +1,179 @@
-import { useMemo } from 'react';
 import {
   Background,
   Controls,
+  Handle,
   MarkerType,
+  Position,
   ReactFlow,
   ReactFlowProvider,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import ArchitectureNode from '../ArchitectureNode';
+import {
+  createImpactSourceTarget,
+  getImpactEdgePresentation,
+} from '../../utils/timeMachineImpactGraph';
 
-const nodeTypes = {
-  architecture: ArchitectureNode,
-};
+function ImpactNode({ data }) {
+  const inferred = data.certainty === 'inferred';
+  const kind = data.impactKinds?.includes('direct') && data.impactKinds?.includes('transitive')
+    ? 'Direct + transitive'
+    : data.impactKinds?.includes('direct')
+      ? 'Direct'
+      : data.impactKinds?.includes('transitive')
+        ? 'Transitive'
+        : 'Target';
 
-const MAX_GRAPH_ITEMS = 35;
+  return (
+    <div className={`w-[252px] rounded-xl border bg-[#0f0d22]/95 shadow-lg ${
+      inferred ? 'border-dashed border-amber-400/60' : 'border-cyan-400/45'
+    }`}>
+      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-2 !border-cyan-200 !bg-[#0f0d22]" />
+      <div className="border-b border-white/[0.07] px-3 py-2">
+        <div className="truncate font-mono text-xs font-semibold text-white" title={data.label}>{data.label}</div>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-zinc-300 uppercase">{kind}</span>
+          <span className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+            inferred ? 'bg-amber-400/15 text-amber-200' : data.certainty === 'verified' ? 'bg-cyan-400/15 text-cyan-200' : 'bg-violet-400/15 text-violet-200'
+          }`}>
+            {inferred ? 'Inferred path' : data.certainty === 'verified' ? 'Verified path' : 'Changed target'}
+          </span>
+        </div>
+      </div>
+      <div className="space-y-1 px-3 py-2 font-mono text-[10px]">
+        {data.relativePath && <div className="truncate text-zinc-300" title={data.relativePath}>{data.relativePath}</div>}
+        {Number.isInteger(data.startLine) && <div className="text-zinc-500">L{data.startLine}{Number.isInteger(data.endLine) && data.endLine !== data.startLine ? `–L${data.endLine}` : ''}</div>}
+      </div>
+      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-2 !border-cyan-200 !bg-[#0f0d22]" />
+    </div>
+  );
+}
 
-export default function ImpactDependencyGraph({ impact }) {
-  const { nodes, edges, isTruncated } = useMemo(() => {
-    if (!impact) return { nodes: [], edges: [], isTruncated: false };
+const nodeTypes = { impact: ImpactNode };
 
-    const target = impact.target;
-    const directs = impact.directDependents.slice(0, 15);
-    const indirects = impact.indirectDependents.slice(0, MAX_GRAPH_ITEMS - directs.length);
-    const truncated =
-      impact.directDependents.length + impact.indirectDependents.length >
-      directs.length + indirects.length;
+function openEvidenceSource(onOpenSource, filePath, line, title, evidence) {
+  const target = createImpactSourceTarget({ filePath, line, title, evidence });
+  if (target) onOpenSource?.(target);
+}
 
-    const flowNodes = [
-      {
-        id: target.id,
-        type: 'architecture',
-        position: { x: 40, y: Math.max(directs.length * 60, 80) },
-        data: {
-          ...target,
-          metadata: { role: 'TARGET' },
-        },
+function UnresolvedRelationships({ items, onOpenSource }) {
+  if (!items?.length) return null;
+  return (
+    <section className="border-t border-white/[0.08] bg-amber-500/[0.035] px-4 py-3" aria-label="Unresolved relationships">
+      <h4 className="font-mono text-[11px] font-semibold text-amber-200 uppercase">
+        Unresolved relationships ({items.length})
+      </h4>
+      <p className="mt-1 font-mono text-[10px] text-zinc-400">
+        These items are evidence of unresolved analysis only; no graph edge is drawn for them.
+      </p>
+      <div className="mt-2 max-h-40 space-y-2 overflow-y-auto">
+        {items.map((item) => (
+          <div key={item.id} className="rounded-lg border border-amber-300/15 bg-black/25 p-2.5 font-mono text-[10px]">
+            <div className="text-amber-100">{item.type} · {item.resolutionStatus}</div>
+            <div className="mt-1 break-all text-zinc-300">
+              {item.sourcePath || 'Source location unavailable'}
+              {Number.isInteger(item.line) ? `:${item.line}` : ''}
+              {' → '}{item.targetPath || 'unresolved target'}
+              {Number.isInteger(item.targetLine) ? `:${item.targetLine}` : ''}
+            </div>
+            {item.evidence && <div className="mt-1 text-zinc-500">{item.evidence}</div>}
+            {item.sourcePath && onOpenSource && (
+              <button
+                type="button"
+                onClick={() => openEvidenceSource(onOpenSource, item.sourcePath, item.line, item.type, item.evidence)}
+                className="mt-2 rounded border border-amber-300/20 px-2 py-1 text-amber-200 hover:bg-amber-300/10 cursor-pointer"
+              >
+                View source{Number.isInteger(item.line) ? ` (L${item.line})` : ''}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function ImpactDependencyGraph({ model, onOpenSource }) {
+  const flowNodes = model.nodes.map((node) => ({
+    id: node.id,
+    type: 'impact',
+    position: node.position,
+    data: node,
+  }));
+  const flowEdges = model.edges.map((edge) => {
+    const presentation = getImpactEdgePresentation(edge);
+    const color = presentation.color;
+    return {
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      type: 'smoothstep',
+      label: presentation.label,
+      style: {
+        stroke: color,
+        strokeWidth: presentation.inferred ? 1.5 : 1.8,
+        ...(presentation.strokeDasharray ? { strokeDasharray: presentation.strokeDasharray } : {}),
       },
-    ];
-
-    const flowEdges = [];
-    const seenIds = new Set([target.id]);
-
-    directs.forEach((dep, idx) => {
-      if (seenIds.has(dep.id)) return;
-      seenIds.add(dep.id);
-      flowNodes.push({
-        id: dep.id,
-        type: 'architecture',
-        position: { x: 380, y: idx * 125 },
-        data: {
-          ...dep,
-          metadata: { impact: 'DIRECT' },
-        },
-      });
-      flowEdges.push({
-        id: `imp-edge:${target.id}->${dep.id}`,
-        source: target.id,
-        target: dep.id,
-        type: 'smoothstep',
-        label: dep.relationshipType,
-        animated: true,
-        style: { stroke: '#22d3ee', strokeWidth: 1.5 },
-        labelStyle: { fill: '#e4e4e7', fontSize: 9, fontFamily: 'JetBrains Mono, monospace' },
-        labelBgStyle: { fill: '#09090c', fillOpacity: 0.9 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#22d3ee', width: 14, height: 14 },
-      });
-    });
-
-    indirects.forEach((dep, idx) => {
-      if (seenIds.has(dep.id)) return;
-      seenIds.add(dep.id);
-      flowNodes.push({
-        id: dep.id,
-        type: 'architecture',
-        position: { x: 720, y: idx * 125 },
-        data: {
-          ...dep,
-          metadata: { depth: dep.depth },
-        },
-      });
-      const parentSource = directs[idx % Math.max(directs.length, 1)]?.id || target.id;
-      flowEdges.push({
-        id: `imp-edge:${parentSource}->${dep.id}`,
-        source: parentSource,
-        target: dep.id,
-        type: 'smoothstep',
-        label: `DEPTH ${dep.depth}`,
-        style: { stroke: '#fbbf24', strokeWidth: 1.3, strokeDasharray: '4 4' },
-        labelStyle: { fill: '#fbbf24', fontSize: 9, fontFamily: 'JetBrains Mono, monospace' },
-        labelBgStyle: { fill: '#09090c', fillOpacity: 0.9 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#fbbf24', width: 14, height: 14 },
-      });
-    });
-
-    return { nodes: flowNodes, edges: flowEdges, isTruncated: truncated };
-  }, [impact]);
+      labelStyle: { fill: presentation.inferred ? '#fcd34d' : '#a5f3fc', fontSize: 9, fontFamily: 'JetBrains Mono, monospace' },
+      labelBgStyle: { fill: '#09090c', fillOpacity: 0.96 },
+      markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
+      data: edge,
+    };
+  });
 
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#09090c]">
-      <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#0d0e13] px-4 py-2.5 font-mono text-xs">
-        <span className="text-zinc-200">Affected Dependency Graph</span>
-        {isTruncated && (
-          <span className="text-[11px] text-amber-300">
-            Showing top {MAX_GRAPH_ITEMS} affected nodes for clarity
-          </span>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0d0e13] px-4 py-2.5 font-mono text-xs">
+        <span className="text-zinc-200">Evidence-Backed Impact Paths</span>
+        <span className="flex flex-wrap items-center gap-3 text-[10px]">
+          <span className="text-cyan-200">━━ Verified</span>
+          <span className="text-amber-200">┅┅ Inferred</span>
+          <span className="text-zinc-500">{model.nodes.length} nodes · {model.edges.length} evidence edges</span>
+        </span>
       </div>
-      <div className="h-[380px]">
-        <ReactFlowProvider>
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
-            colorMode="dark"
-          >
-            <Background color="#27272a" gap={20} size={1} />
-            <Controls className="!border-white/10 !bg-[#101116] !text-zinc-200" />
-          </ReactFlow>
-        </ReactFlowProvider>
-      </div>
+
+      {flowEdges.length > 0 ? (
+        <div className="h-[440px]">
+          <ReactFlowProvider>
+            <ReactFlow
+              nodes={flowNodes}
+              edges={flowEdges}
+              nodeTypes={nodeTypes}
+              fitView
+              fitViewOptions={{ padding: 0.2, maxZoom: 0.85 }}
+              minZoom={0.12}
+              maxZoom={1.5}
+              colorMode="dark"
+              nodesDraggable
+              nodesConnectable={false}
+              elementsSelectable
+              aria-label="Backend evidence-backed impact paths"
+            >
+              <Background color="#27272a" gap={20} size={1} />
+              <Controls className="!border-white/10 !bg-[#101116] !text-zinc-200" />
+            </ReactFlow>
+          </ReactFlowProvider>
+        </div>
+      ) : (
+        <div className="flex min-h-36 items-center justify-center px-6 py-8 text-center font-mono text-xs text-zinc-400" role="status">
+          {model.omittedPathCount > 0
+            ? 'Returned impact paths did not contain a continuous, renderable evidence chain. No dependency edges are shown.'
+            : model.unbackedAffectedCount > 0
+              ? 'Affected items were returned without usable impact-path evidence. They are omitted from this graph.'
+              : 'No evidence-backed downstream impact paths were returned.'}
+        </div>
+      )}
+
+      {model.unbackedAffectedCount > 0 && flowEdges.length > 0 && (
+        <div className="border-t border-amber-400/15 px-4 py-2 font-mono text-[10px] text-amber-200" role="status">
+          {model.unbackedAffectedCount} listed affected item(s) had no renderable path evidence and were omitted from the graph.
+        </div>
+      )}
+      {model.omittedPathCount > 0 && (
+        <div className="border-t border-amber-400/15 px-4 py-2 font-mono text-[10px] text-amber-200" role="status">
+          {model.omittedPathCount} malformed or discontinuous path(s) were omitted; this visualization may be incomplete.
+        </div>
+      )}
+      <UnresolvedRelationships items={model.unresolvedRelationships} onOpenSource={onOpenSource} />
     </div>
   );
 }

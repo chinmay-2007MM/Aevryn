@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   Background,
   Controls,
@@ -9,6 +9,10 @@ import {
 import '@xyflow/react/dist/style.css';
 import { GitCommitHorizontal, Loader2, AlertCircle, Play } from 'lucide-react';
 import { traceRepositoryFlow } from '../services/api';
+import {
+  createDataFlowTraceState,
+  reduceDataFlowTraceState,
+} from '../utils/dataFlowTraceState';
 import DataFlowNode from './DataFlowNode';
 import TraceDetailsPanel from './TraceDetailsPanel';
 
@@ -75,35 +79,67 @@ function buildFlowFromPath(pathObj) {
 
 export default function DataFlowExplorer({ repositoryId, onOpenSource }) {
   const [query, setQuery] = useState('');
-  const [isTracing, setIsTracing] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [trace, setTrace] = useState(null);
+  const [traceState, dispatchTraceState] = useReducer(
+    reduceDataFlowTraceState,
+    repositoryId,
+    createDataFlowTraceState
+  );
+  const requestIdRef = useRef(0);
   const [activePathIdx, setActivePathIdx] = useState(0);
   const [selectedStep, setSelectedStep] = useState(null);
 
+  useEffect(() => {
+    dispatchTraceState({
+      type: 'repositoryChanged',
+      repositoryId,
+      requestId: ++requestIdRef.current,
+    });
+    setActivePathIdx(0);
+    setSelectedStep(null);
+  }, [repositoryId]);
+
   const handleTrace = async (e) => {
     e.preventDefault();
-    setErrorMsg('');
+    const requestId = ++requestIdRef.current;
+    const requestedRepositoryId = repositoryId;
+    dispatchTraceState({
+      type: 'requestStarted',
+      repositoryId: requestedRepositoryId,
+      requestId,
+    });
+    setSelectedStep(null);
+    setActivePathIdx(0);
+
     if (!query.trim()) {
-      setErrorMsg('Enter a function, route, component, or operation to trace.');
+      dispatchTraceState({
+        type: 'requestFailed',
+        repositoryId: requestedRepositoryId,
+        requestId,
+        error: 'Enter a function, route, component, or operation to trace.',
+      });
       return;
     }
 
-    setIsTracing(true);
-    setSelectedStep(null);
     try {
-      const data = await traceRepositoryFlow(repositoryId, query.trim());
-      setTrace(data.trace);
-      setActivePathIdx(0);
+      const data = await traceRepositoryFlow(requestedRepositoryId, query.trim());
+      dispatchTraceState({
+        type: 'requestSucceeded',
+        repositoryId: requestedRepositoryId,
+        requestId,
+        responseRepositoryId: data?.repositoryId,
+        trace: data?.trace,
+      });
     } catch (err) {
-      setErrorMsg(
-        err?.response?.data?.error || err?.message || 'Failed to trace repository data flow.'
-      );
-    } finally {
-      setIsTracing(false);
+      dispatchTraceState({
+        type: 'requestFailed',
+        repositoryId: requestedRepositoryId,
+        requestId,
+        error: err?.response?.data?.error || err?.message || 'Failed to trace repository data flow.',
+      });
     }
   };
 
+  const { errorMsg, isTracing, trace } = traceState;
   const activePath = trace?.paths?.[activePathIdx] || null;
   const { nodes, edges } = useMemo(() => buildFlowFromPath(activePath), [activePath]);
 
@@ -194,7 +230,7 @@ export default function DataFlowExplorer({ repositoryId, onOpenSource }) {
           </div>
         ) : trace.paths.length === 0 ? (
           <div className="flex h-[320px] flex-col items-center justify-center gap-2 px-6 text-center font-mono text-xs text-zinc-400">
-            <p>No matching multi-step execution paths were statically resolved for "{trace.query}".</p>
+            <p>{trace.targetResolution?.message || 'No matching multi-step execution paths were statically resolved for "' + trace.query + '".'}</p>
             <p className="text-[11px] text-zinc-500">{trace.disclaimer}</p>
           </div>
         ) : (
