@@ -1,8 +1,6 @@
 
-
-<div align="center"># Aevryn<div align="center">
-
-### KNOW • EXPLORE • MASTER
+<h1 align="center">Aevryn</h1>
+<h3 align="center">KNOW • EXPLORE • MASTER</h3>
 
 **Static codebase intelligence, evidence-grounded AI explanations, and governed feature releases.**
 
