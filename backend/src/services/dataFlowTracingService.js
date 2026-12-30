@@ -843,6 +843,17 @@ export function traceRepositoryDataFlow(session, query, options = {}) {
   }
 
   const fileMap = new Map(parsedFiles.map((pf) => [pf.relativePath, pf]));
+  const nodeById = new Map((session.graph?.nodes || []).map((n) => [n.id, n]));
+  const resolvedGraphCallsByLocation = new Map();
+  for (const edge of session.graph?.edges || []) {
+    if (edge.type !== 'CALLS' || edge.resolutionStatus !== 'resolved') continue;
+    if (!edge.sourcePath || !edge.line || !edge.target) continue;
+    const targetNode = nodeById.get(edge.target);
+    if (!targetNode || targetNode.type !== 'function' || !targetNode.relativePath) continue;
+    const key = `${edge.sourcePath}:${edge.line}`;
+    if (!resolvedGraphCallsByLocation.has(key)) resolvedGraphCallsByLocation.set(key, []);
+    resolvedGraphCallsByLocation.get(key).push({ edge, targetNode });
+  }
   const importLookupByFile = new Map();
   const resolutionContext = session.resolutionContext || null;
   const pythonSourceRoots = discoverPythonSourceRoots(discoveredFileSet);
@@ -1080,6 +1091,27 @@ export function traceRepositoryDataFlow(session, query, options = {}) {
   function resolveCallTarget(callerFile, call) {
     const callerPf = fileMap.get(callerFile);
     if (!callerPf) return null;
+
+    if (callerPf.extension === '.py' || callerPf.extension === '.pyi') {
+      const graphMatches = resolvedGraphCallsByLocation.get(`${callerFile}:${call.line}`) || [];
+      const exactMatch = graphMatches.find(
+        ({ targetNode }) =>
+          targetNode.label === call.methodName || targetNode.label === call.callee
+      );
+      if (exactMatch) {
+        return {
+          filePath: exactMatch.targetNode.relativePath,
+          symbolName: exactMatch.targetNode.label,
+          startLine: exactMatch.targetNode.startLine,
+          endLine: exactMatch.targetNode.endLine,
+          relationType: 'DIRECT',
+          confidence: 'high',
+          evidence:
+            exactMatch.edge.evidence ||
+            `Resolved call ${call.callee || call.methodName}() at ${callerFile}:${call.line} -> ${exactMatch.targetNode.relativePath}:${exactMatch.targetNode.startLine}`,
+        };
+      }
+    }
 
     const imports = importLookupByFile.get(callerFile);
 

@@ -416,12 +416,15 @@ export async function retrieveRepositoryContext(session, question, options = {})
   const isTestPath = (relPath) =>
     /(^|\/)(tests?|__tests__|fuzz|e2e)(\/|$)|\.(test|spec)\.[jt]sx?$/i.test(String(relPath || ''));
 
-  // Detect explicit code-identifier mentions (PascalCase, camelCase, snake_case) so exact symbol
-  // owners rank above broad synonym matches (e.g. "APIView" -> views.py over test_auth).
+  // Detect explicit code-identifier mentions (mixed-case PascalCase/camelCase or snake_case)
+  // so exact symbol owners rank above broad synonym matches (e.g. "APIView" -> views.py over
+  // test_auth). Require at least one lowercase letter for mixed-case tokens so ALL-CAPS words
+  // like "POST" or "CSRF" never collide with domain models like "Post".
   const explicitIdentifierSet = new Set(
     (String(question || '').match(/\b(?:[A-Z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*|[a-z]+[A-Z][a-zA-Z0-9]*|[a-zA-Z][a-zA-Z0-9]*_[a-zA-Z0-9_]+)\b/g) || [])
+      .filter((rawId) => /[a-z]/.test(rawId))
       .map((id) => id.toLowerCase())
-      .filter((id) => id.length >= 3 && !STOP_WORDS.has(id))
+      .filter((id) => id.length >= 3 && !STOP_WORDS.has(id) && !(precisionMode && HTTP_VERB_TOKENS.has(id)))
   );
 
   // 1. Seed scoring (lexical + explicit stack-trace/route hints)
