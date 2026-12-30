@@ -57,6 +57,7 @@ const MOBILE_LINKS = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'release', label: 'Release Center' },
   { id: 'about', label: 'Architecture' },
+  { id: 'feedback', label: 'Feedback' },
 ];
 
 export default function Navbar({
@@ -267,6 +268,19 @@ export default function Navbar({
             >
               Architecture
               {activePage === 'about' && (
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 rounded-full bg-[#60a5fa]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNav('feedback')}
+              className={`relative whitespace-nowrap py-1 transition cursor-pointer ${
+                activePage === 'feedback' ? 'text-white' : 'hover:text-white'
+              }`}
+            >
+              Feedback
+              {activePage === 'feedback' && (
                 <span className="absolute right-0 -bottom-1 left-0 h-0.5 rounded-full bg-[#60a5fa]" />
               )}
             </button>

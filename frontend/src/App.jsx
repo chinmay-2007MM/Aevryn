@@ -11,6 +11,7 @@ import BugInvestigator from './components/BugInvestigator';
 import CodeViewerDrawer from './components/CodeViewerDrawer';
 import FeatureReleaseCenter from './components/release/FeatureReleaseCenter';
 import AboutPage from './components/AboutPage';
+import FeedbackPage from './components/FeedbackPage';
 import Footer from './components/Footer';
 import AuthGate from './components/AuthGate';
 import {
@@ -34,7 +35,7 @@ import {
   shouldShowWorkspaceAuthGate,
 } from './utils/authNav';
 
-const VALID_PAGES = new Set(['landing', 'workspace', 'release', 'about']);
+const VALID_PAGES = new Set(['landing', 'workspace', 'release', 'about', 'feedback']);
 
 function getInitialPage() {
   const hash = window.location.hash.replace('#', '').trim();
@@ -577,6 +578,14 @@ export default function App() {
 
         {activePage === 'about' && (
           <AboutPage health={health} onNavigate={handleNavigate} />
+        )}
+
+        {activePage === 'feedback' && (
+          <FeedbackPage
+            user={authUser}
+            activeRepo={ingestedRepo}
+            onNavigate={handleNavigate}
+          />
         )}
       </main>
 

@@ -86,7 +86,7 @@ export const env = {
     maxZipSizeBytes: parsePositiveIntEnv(
       'MAX_ZIP_SIZE_BYTES',
       process.env.MAX_ZIP_SIZE_BYTES,
-      25 * MB
+      50 * MB
     ),
     maxZipEntries: parsePositiveIntEnv('MAX_ZIP_ENTRIES', process.env.MAX_ZIP_ENTRIES, 5000),
     maxZipUncompressedBytes: parsePositiveIntEnv(

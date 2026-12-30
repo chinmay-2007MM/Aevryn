@@ -37,14 +37,19 @@ export function createApp(options = {}) {
   app.use((err, _req, res, _next) => {
     if (err instanceof multer.MulterError) {
       const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      const effectiveMaxBytes = options.maxZipSizeBytes ?? env.ingestion.maxZipSizeBytes;
+      const maxZipMb = Number((effectiveMaxBytes / (1024 * 1024)).toFixed(effectiveMaxBytes % (1024 * 1024) === 0 ? 0 : 2));
       const message =
         err.code === 'LIMIT_FILE_SIZE'
-          ? 'Uploaded ZIP archive exceeds the maximum allowed size.'
+          ? `Uploaded ZIP archive exceeds the maximum allowed size of ${maxZipMb} MB. Please upload a smaller archive.`
           : err.message;
       res.status(status).json({
         success: false,
         error: message,
         code: err.code,
+        ...(err.code === 'LIMIT_FILE_SIZE'
+          ? { maxZipSizeBytes: effectiveMaxBytes, maxZipSizeMb: maxZipMb }
+          : {}),
       });
       return;
     }

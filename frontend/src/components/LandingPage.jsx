@@ -54,6 +54,28 @@ const TRACE_STEPS = [
   { step: 4, title: 'Service & DB · authService.js', meta: 'users lookup · L104', pct: '88%', bar: 'bg-emerald-500', tag: 'VERIFIED', tagColor: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 ];
 
+const SUPPORTED_CODE_LANGUAGES = [
+  { name: 'JavaScript', ext: '.js, .jsx, .mjs, .cjs' },
+  { name: 'TypeScript', ext: '.ts, .tsx' },
+  { name: 'Python', ext: '.py, .pyi' },
+];
+
+const SUPPORTED_CONFIG_FORMATS = [
+  { name: 'JSON', ext: '.json' },
+  { name: 'YAML', ext: '.yaml, .yml' },
+  { name: 'TOML', ext: '.toml' },
+  { name: 'HTML', ext: '.html' },
+  { name: 'CSS / SCSS', ext: '.css, .scss' },
+  { name: 'Markdown', ext: '.md' },
+  { name: 'Python Manifests', ext: 'requirements*.txt, poetry.lock, uv.lock, Pipfile.lock' },
+];
+
+const INVENTORIED_ONLY_LANGUAGES = [
+  'Java', 'Kotlin', 'Scala', 'Go', 'Rust', 'C', 'C++', 'C#', 'Ruby', 'PHP',
+  'Swift', 'Objective-C/C++', 'Shell', 'R', 'Dart', 'Elixir', 'Lua', 'Perl',
+  'SQL', 'Vue', 'Svelte', 'GraphQL',
+];
+
 const FAQ_ITEMS = [
   {
     q: 'Does Aevryn execute any code from analyzed repositories?',
@@ -559,6 +581,108 @@ export default function LandingPage({ onNavigate }) {
               Investigate a Bug
               <ArrowRight className="h-4 w-4" />
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 5B. SUPPORTED LANGUAGES */}
+      <section className="mx-auto max-w-7xl px-6 pb-20">
+        <div className="rounded-3xl border border-slate-200 bg-[#f8f9fd] p-8 md:p-10">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-mono text-[11px] font-semibold text-[#394eff]">
+                <Code2 className="h-3.5 w-3.5" />
+                Language Coverage
+              </div>
+              <h2 className="mt-3 font-display text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+                Supported languages right now
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-600">
+                Full static AST analysis is currently focused on JavaScript, TypeScript, and
+                Python. Config, markup, and manifest files are indexed automatically, and ZIP
+                uploads are supported up to <strong className="text-slate-900">50 MB</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('feedback')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#394eff] hover:text-[#394eff] cursor-pointer"
+            >
+              Request a language
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="mt-7 grid gap-6 lg:grid-cols-3">
+            <div className="rounded-2xl border border-emerald-200 bg-white p-5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-emerald-700 uppercase">
+                  Full AST Analysis
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
+                  Parsed
+                </span>
+              </div>
+              <div className="mt-4 space-y-2.5">
+                {SUPPORTED_CODE_LANGUAGES.map((lang) => (
+                  <div
+                    key={lang.name}
+                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"
+                  >
+                    <span className="text-sm font-semibold text-slate-900">{lang.name}</span>
+                    <span className="font-mono text-[11px] text-slate-500">{lang.ext}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-200 bg-white p-5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-[#394eff] uppercase">
+                  Config, Web &amp; Manifests
+                </span>
+                <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#394eff]">
+                  Indexed
+                </span>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {SUPPORTED_CONFIG_FORMATS.map((fmt) => (
+                  <span
+                    key={fmt.name}
+                    title={fmt.ext}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                  >
+                    {fmt.name}{' '}
+                    <span className="font-mono text-[10px] text-slate-400">({fmt.ext})</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
+                  Inventoried Only
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                  No AST yet
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                Recognized in file counts and language breakdowns, but syntax parsing is not yet
+                supported:
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {INVENTORIED_ONLY_LANGUAGES.map((lang) => (
+                  <span
+                    key={lang}
+                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-600"
+                  >
+                    {lang}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>

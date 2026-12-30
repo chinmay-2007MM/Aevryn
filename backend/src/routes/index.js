@@ -5,6 +5,7 @@ import { createRepositoryRouter } from './repositoryRoutes.js';
 import flagsmithRoutes from './flagsmithRoutes.js';
 import { createFeatureReleaseRouter } from './featureReleaseRoutes.js';
 import { createRepositoryChatRouter } from './repositoryChatRoutes.js';
+import { createFeedbackRouter } from './feedbackRoutes.js';
 import { createApiRateLimiters } from '../middleware/rateLimit.js';
 import {
   createAdminMiddleware,
@@ -58,7 +59,13 @@ export function createApiRouter(options = {}) {
   router.use(
     '/repos',
     originGuard,
-    createRepositoryRouter({ limiters, requireAuth, previewOrAuth, previewCreateOrAuth })
+    createRepositoryRouter({
+      limiters,
+      requireAuth,
+      previewOrAuth,
+      previewCreateOrAuth,
+      maxZipSizeBytes: options.maxZipSizeBytes,
+    })
   );
   router.use(
     '/repos',
@@ -67,6 +74,7 @@ export function createApiRouter(options = {}) {
   );
   router.use('/repos', originGuard, createRepositoryChatRouter({ limiters, requireAuth, previewOrAuth }));
   router.use('/flagsmith', requireAuth, limiters.general, flagsmithRoutes);
+  router.use('/feedback', createFeedbackRouter({ limiters, originGuard }));
 
   return router;
 }

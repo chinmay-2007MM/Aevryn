@@ -236,3 +236,8 @@ export async function investigateBug(repositoryId, payload) {
   const response = await apiClient.post(`/api/repos/${repositoryId}/investigate`, payload);
   return response.data;
 }
+
+export async function submitFeedback(payload) {
+  const response = await apiClient.post('/api/feedback', payload);
+  return response.data;
+}

@@ -10,6 +10,20 @@ import {
 } from 'lucide-react';
 import { ingestGithubRepository, ingestZipRepository } from '../services/api';
 
+const MAX_ZIP_SIZE_MB = 50;
+const MAX_ZIP_SIZE_BYTES = MAX_ZIP_SIZE_MB * 1024 * 1024;
+
+function formatFileSize(bytes) {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function buildOversizeZipMessage(bytes) {
+  return `The selected ZIP file (${formatFileSize(bytes)}) exceeds the maximum allowed size of ${MAX_ZIP_SIZE_MB} MB. Please remove large build artifacts (such as node_modules or dist) and try again.`;
+}
+
 export default function HeroSection({
   health,
   healthError,
@@ -58,6 +72,11 @@ export default function HeroSection({
       return;
     }
 
+    if (selectedFile.size > MAX_ZIP_SIZE_BYTES) {
+      setErrorMsg(buildOversizeZipMessage(selectedFile.size));
+      return;
+    }
+
     setIsLoading(true);
     try {
       const data = await ingestZipRepository(selectedFile);
@@ -71,9 +90,16 @@ export default function HeroSection({
 
   const handleFileChange = (file) => {
     setErrorMsg('');
-    if (file) {
-      setSelectedFile(file);
+    if (!file) return;
+    if (file.size > MAX_ZIP_SIZE_BYTES) {
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      setErrorMsg(buildOversizeZipMessage(file.size));
+      return;
     }
+    setSelectedFile(file);
   };
 
   return (
@@ -248,7 +274,7 @@ export default function HeroSection({
                         {selectedFile.name}
                       </p>
                       <p className="font-mono text-[11px] text-slate-500">
-                        {(selectedFile.size / 1024).toFixed(1)} KB · Click to replace
+                        {formatFileSize(selectedFile.size)} / {MAX_ZIP_SIZE_MB} MB max · Click to replace
                       </p>
                     </div>
                   </div>
@@ -263,7 +289,7 @@ export default function HeroSection({
                       <span className="font-semibold text-[#394eff] underline">browse</span>
                     </p>
                     <p className="mt-1 font-mono text-[11px] text-slate-500">
-                      Magic-byte verified · Traversal &amp; ZIP-bomb protected
+                      Max size: <span className="font-semibold text-slate-700">{MAX_ZIP_SIZE_MB} MB</span> · Magic-byte verified · Traversal &amp; ZIP-bomb protected
                     </p>
                   </>
                 )}
