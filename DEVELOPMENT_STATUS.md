@@ -1,7 +1,9 @@
-# RepoMind AI — Development Status
+# Aevryn — Development Status
 
-**Last Updated:** 2026-11-28
-**Current Phase:** Phase 5B Complete (Evidence-Grounded Repository AI Chat)
+**Last Updated:** 2026-12-30
+**Current State:** Engineering Stages 1–6, Python Stages A–C, and Stages D–I Complete (Local Evaluation / Pre-Packaging)
+
+> **Historical note:** The Phase 1–5B entries below are preserved as historical development records from earlier milestones (when the product was named **RepoMind AI**). For current architecture and test commands, see [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
@@ -41,14 +43,20 @@
 
 ---
 
+## Later Completed Engineering Milestones (Summary)
+- [x] PostgreSQL 16+ foundation, Argon2id authentication, repository isolation, anonymous preview mode, and admin-only Flagsmith release controls
+- [x] Aevryn frontend rebrand, layered System Design Map, and honest Repository Assistant evidence states (`visible` / `suppressed` / `unverified`)
+- [x] Analysis accuracy Stages 1–4 & Phases A–D (REST linking, alias/call-site resolution, Time Machine evidence paths, Python dependency classification)
+- [x] Python Stages A–C (multiline `def`/`async def` parsing, cross-file Python calls, FastAPI `Depends(...)` / `Annotated` aliases, explicit Time Machine `impactCompleteness`)
+- [x] Stages D–H (Data-Flow barrel re-export/static method/bind/dedup fixes, false Django Ninja signal removal, graph edge deduplication, Compose/Traefik/DB infrastructure discovery, Python entry-point detection, `missing_evidence_only` confidence cap)
+- [x] Stage I (auth/DB/overview retrieval precision, complete `models.py` excerpt window, exact `method + path` Bug Investigator REST execution paths, broad overview classification)
+
 ## Pending Tasks
 
-### Phase 5 — Hackathon Polish & Demo Prep
-- [ ] Realistic public repo end-to-end testing, README documentation, and demo preparation
-
----
+- [ ] Run PostgreSQL integration suites against a disposable `DATABASE_TEST_URL` (`repomind_test*`)
+- [ ] Capture genuine browser screenshots of the rendered System Design Map and core views under `docs/assets/`
+- [ ] Decide repository `LICENSE` and package/commit approved working-tree changes
 
 ## Next Exact Milestone
 
-**Phase 5 — Hackathon Polish & Demonstration Prep**
-- Polish UX/README and prepare the end-to-end hackathon demonstration.
+**Stage K — Final Packaging, Screenshot Capture & Submission** (pending explicit maintainer approval)

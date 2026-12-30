@@ -56,17 +56,15 @@ Aevryn brings those exploration workflows into one workspace. It combines static
 
 ## Screenshots
 
-Add genuine screenshots captured from the running application to `docs/assets/` and embed them here. Recommended captures:
+Genuine application screenshots are not yet committed to this repository. Once captured from a live local browser session (with credentials, tokens, emails, and private identifiers redacted), store them under `docs/assets/` and embed them here for:
 
 1. Landing page and repository ingestion.
 2. Architecture System Map and Interactive Graph.
-3. Repository Assistant showing a real answer with its source evidence.
-4. Data-Flow Tracer showing a successful trace.
-5. Codebase Time Machine showing an impact analysis.
-6. Bug Investigator showing confirmed, inferred and unresolved findings.
+3. Repository Assistant showing a grounded answer with source evidence.
+4. Data-Flow Tracer showing a cross-file or full-stack trace.
+5. Codebase Time Machine showing impact paths and completeness state.
+6. Bug Investigator showing evidence, confidence, and execution paths.
 7. Flagsmith Feature Release Center (with credentials and identifiers redacted).
-
-Do not publish screenshots containing API keys, session cookies, private repository names, email addresses or other sensitive data.
 
 ## Technology
 
@@ -99,7 +97,7 @@ Aevryn's backend supports a single application instance in the current architect
 ### 1. Get the source
 
 ```bash
-git clone https://github.com/chinmay-2007MM/Aevryn.git
+git clone https://github.com/chinmay-2007MM/Toggle-War.git
 cd Aevryn
 ```
 
@@ -169,6 +167,13 @@ cd backend
 npm test
 ```
 
+Frontend unit tests:
+
+```bash
+cd frontend
+npm test
+```
+
 Frontend production build:
 
 ```bash
@@ -176,7 +181,9 @@ cd frontend
 npm run build
 ```
 
-The repository also contains focused backend tests for ingestion guards, authentication and isolation, repository analysis, tracing, impact analysis, bug investigation, AI chat, rate limiting and release governance. Run the commands above against your own configured environment before relying on a result; this README does not claim a test run for your machine.
+Two backend PostgreSQL integration suites (`Beta v1 Auth & Isolation` and `PostgreSQL integration`) require `DATABASE_TEST_URL` pointing to a disposable loopback `repomind_test*` database. When `DATABASE_TEST_URL` is unset, those two tests are reported as **skipped** rather than passed.
+
+The repository also contains focused backend and frontend tests for ingestion guards, authentication and isolation, repository analysis, Python parsing/dependency classification, REST linking, Data-Flow tracing, Time Machine impact and completeness, Bug Investigator, Repository Assistant evidence grounding, infrastructure discovery, rate limiting, and release governance. Run the commands above in your own environment to verify results locally.
 
 ## Security and privacy
 
@@ -189,8 +196,9 @@ The repository also contains focused backend tests for ingestion guards, authent
 
 ## Known limitations
 
-- Analysis is static and heuristic in places; language and framework coverage is not universal.
-- Repository graphs and traces can be partial. Unsupported syntax, unresolved aliases, dynamic behaviour and framework-specific conventions can limit results.
+- Analysis is static and heuristic in places; language and framework coverage is not universal (for example, Go is not currently supported).
+- Repository graphs and traces can be partial. Unsupported syntax, unresolved aliases, dynamic behaviour, runtime `sys.path` mutations, and framework-specific conventions can limit results.
+- Docker Compose infrastructure discovery uses an indentation-based YAML parser and does not expand YAML anchors/merges (`<<: *anchor`) or runtime environment interpolation.
 - Active repository sessions, graphs, chat history, traces, investigations and impact-analysis artifacts are held in backend memory in the current beta architecture. They do not survive a backend restart. Account records, authentication sessions and repository metadata are stored in PostgreSQL; repository working files are stored on disk until cleanup.
 - The current deployment guide supports a single backend instance. Horizontal scaling requires moving in-memory workspace state and rate-limit state to shared infrastructure.
 - Beta registration does not currently verify email ownership. An invite code, if configured, controls beta participation only.
@@ -207,7 +215,7 @@ Contributions, bug reports and focused improvements are welcome. Start with [CON
 
 ## License
 
-No project-level license file was present in the supplied repository snapshot. Until the maintainers select and add a license, do not assume that the source is licensed for reuse, redistribution or commercial use. See [LICENSE_DECISION.md](LICENSE_DECISION.md).
+No `LICENSE` file is currently present in this repository, and the project license has **not** yet been formally decided. Until the maintainers choose and add a license, do not assume the source code is licensed for reuse, redistribution, or commercial use.
 
 ---
 

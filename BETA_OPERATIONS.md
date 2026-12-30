@@ -1,15 +1,15 @@
-# RepoMind AI — Beta v1.1 Operations, Privacy & Backup Guide
+# Aevryn — Beta v1.1 Operations, Privacy & Backup Guide
 
-This document accompanies Beta v1.1 and covers operational safety, privacy disclosures, durability limitations, backup/restore procedures, and production checklists for a small, controlled beta.
+This document accompanies Aevryn's Beta v1.1 controls (originally built under the name **RepoMind AI**) and covers operational safety, privacy disclosures, durability limitations, backup/restore procedures, and production checklists for a small, controlled beta.
 
 ---
 
 ## 1. Beta Privacy Notice (Share with Invited Testers)
 
-> **RepoMind AI Controlled Beta Notice**
+> **Aevryn Controlled Beta Notice**
 > - **Temporary repository storage:** Repositories ingested via GitHub URL or ZIP upload are stored temporarily in isolated UUID directories on the backend server's private disk (`REPO_TEMP_DIR`, mode `0700`) and automatically removed after the configured inactivity TTL (`SESSION_TTL_MS`, default **60 minutes**).
-> - **Static analysis only:** RepoMind never executes code, installs dependencies, or runs scripts from ingested repositories.
-> - **AI processing disclosure:** When you use the **Repository AI Assistant**, **Bug Investigator**, or AI-assisted **Change Planning**, bounded source-code excerpts, graph metadata, and your prompts are sent to **Google Gemini** (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`) via Google's API to generate grounded explanations. **Do not upload regulated credentials, `.env` secrets, or repositories whose terms prohibit third-party AI processing.** (RepoMind automatically filters `.env`, private keys, binaries, and common secret files, but filtering is best-effort.)
+> - **Static analysis only:** Aevryn never executes code, installs dependencies, or runs scripts from ingested repositories.
+> - **AI processing disclosure:** When you use the **Repository AI Assistant**, **Bug Investigator**, or AI-assisted **Change Planning**, bounded source-code excerpts, graph metadata, and your prompts are sent to **Google Gemini** (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`) via Google's API to generate grounded explanations. **Do not upload regulated credentials, `.env` secrets, or repositories whose terms prohibit third-party AI processing.** (Aevryn automatically filters `.env`, private keys, binaries, and common secret files, but filtering is best-effort.)
 > - **Accounts & email verification:** Beta registration requires a server-side invite code (`BETA_INVITE_CODE`) that grants beta participation only. **Email verification is not yet active** in Beta v1 (`email_verified_at` remains `NULL`). Passwords are stored exclusively as **Argon2id** hashes, and session tokens are stored exclusively as **SHA-256** hashes inside PostgreSQL.
 > - **Shared Flagsmith environment:** Read-only Flagsmith inspection requires authentication. Approving, invalidating approvals, or executing releases against the shared Flagsmith Development environment is restricted to **`admin`** accounts only. Production Flagsmith writes are permanently blocked.
 
@@ -101,6 +101,8 @@ curl -i -s -X POST https://beta.example.com/api/repos/<REPO_ID>/release-proposal
 ---
 
 ## 6. Operational Logging Audit
+
+> *(Note: Some internal identifiers such as cookie names `repomind_session` / `repomind_anon_session`, database/package names, and startup log strings retain historical `repomind` prefixes for compatibility.)*
 
 A static scan across `backend/src/` confirmed only two `console.*` statements exist in production request paths (`server.js`):
 - `console.log(\`RepoMind AI backend listening on ${env.host}:${env.port}\`)`

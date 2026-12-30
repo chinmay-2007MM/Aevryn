@@ -29,3 +29,6 @@ backend/tmp/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local benchmark checkout (external repository)
+stage1b14-1-realrepo/
