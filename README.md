@@ -1,4 +1,4 @@
-<div align="center">
+
 
 # Aevryn
 
@@ -219,6 +219,15 @@ npm run dev
 3. Optional: to test **Flagsmith Release Center** mutations locally, configure `FLAGSMITH_*` in `backend/.env` and promote your test account to `role = 'admin'` in PostgreSQL (see [BETA_OPERATIONS.md](BETA_OPERATIONS.md)).
 
 ### Screenshots
+<img width="1917" height="1026" alt="Screenshot 2026-12-31 010236" src="https://github.com/user-attachments/assets/9c83f920-3ca8-4ecc-a3a7-ceb31bf0af96" />
+<div align="center">
+<img width="1917" height="1027" alt="Screenshot 2026-12-31 010251" src="https://github.com/user-attachments/assets/b0ce363b-86a6-49ea-b207-f88ef6e95ac3" />
+<img width="1917" height="1032" alt="Screenshot 2026-12-31 010434" src="https://github.com/user-attachments/assets/d77442b9-914c-415b-b821-556757aac03e" /> 
+<img width="1917" height="1037" alt="Screenshot 2026-12-31 010530" src="https://github.com/user-attachments/assets/5f65be6a-b838-409f-984d-2bc12f694b47" />
+<img width="1865" height="1027" alt="Screenshot 2026-12-31 010810" src="https://github.com/user-attachments/assets/530dad1d-ea55-4a31-b444-721537a87c37" />
+<img width="1917" height="1022" alt="Screenshot 2026-12-31 010825" src="https://github.com/user-attachments/assets/557a6895-8e6b-4a29-a0db-5a91e84d3cde" />
+<img width="1917" height="1031" alt="Screenshot 2026-12-31 010917" src="https://github.com/user-attachments/assets/e8693544-e92c-4b41-b798-3fe1cc7f8ed6" />
+<img width="1917" height="1026" alt="Screenshot 2026-12-31 011013" src="https://github.com/user-attachments/assets/4949aab5-efab-411b-8e80-7680dda7e3e0" />
 
 Genuine application screenshots have not yet been committed under `docs/assets/`. Once captured from a live browser session (with credentials, tokens, emails, and private identifiers redacted), add them under `docs/assets/` and link them here.
 
