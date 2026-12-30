@@ -1,0 +1,29 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="aevryn-grad" x1="12" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C084FC" />
+      <stop offset="48%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#3B82F6" />
+    </linearGradient>
+    <linearGradient id="aevryn-swoosh" x1="6" y1="46" x2="58" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="65%" stop-color="#F5F3FF" />
+      <stop offset="100%" stop-color="#7DD3FC" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0E0A2F" />
+  <path
+    d="M27.4 10.6C29.4 6.5 34.6 6.5 36.6 10.6L53.8 49.4C55.1 52.3 53 55.6 49.8 55.6H44.6C42.5 55.6 40.6 54.4 39.8 52.4L32 33.4L24.2 52.4C23.4 54.4 21.5 55.6 19.4 55.6H14.2C11 55.6 8.9 52.3 10.2 49.4L27.4 10.6Z"
+    fill="url(#aevryn-grad)"
+  />
+  <path
+    d="M11 41.5C6.5 47.2 14.2 46.8 29.8 37.8C40.8 31.4 49.6 23.6 55.2 16.5"
+    stroke="url(#aevryn-swoosh)"
+    stroke-width="2.8"
+    stroke-linecap="round"
+  />
+  <path
+    d="M55.5 11.2L56.9 14.8L60.5 16.2L56.9 17.6L55.5 21.2L54.1 17.6L50.5 16.2L54.1 14.8L55.5 11.2Z"
+    fill="#F5F3FF"
+  />
+</svg>

@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import LandingPage from './components/LandingPage';
 import HeroSection from './components/HeroSection';
 import RepositorySummary from './components/RepositorySummary';
+import RepositorySwitcher from './components/RepositorySwitcher';
 import ArchitectureExplorer from './components/ArchitectureExplorer';
 import DataFlowExplorer from './components/DataFlowExplorer';
 import CodebaseTimeMachine from './components/time-machine/CodebaseTimeMachine';
@@ -22,7 +23,9 @@ import {
   fetchAuthConfig,
   fetchCurrentUser,
   fetchHealthStatus,
+  fetchRepositoryAnalysis,
   fetchRepositoryGraph,
+  fetchUserRepositories,
   logoutAccount,
   startRepositoryAnalysis,
 } from './services/api';
@@ -70,9 +73,13 @@ export default function App() {
   const [isDeletingPreview, setIsDeletingPreview] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [workspaceNotice, setWorkspaceNotice] = useState('');
+  const [savedRepositories, setSavedRepositories] = useState([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [reposError, setReposError] = useState('');
   const deletingPreviewRef = useRef(false);
   const pollTimerRef = useRef(null);
   const analysisRequestRef = useRef(0);
+  const reposRequestRef = useRef(0);
   const activeRepoIdRef = useRef(null);
 
   useEffect(() => {
@@ -225,6 +232,15 @@ export default function App() {
           setGraph(graphRes.graph);
           setIsAnalyzing(false);
           stopPolling();
+          if (authEnabled === true && authUser) {
+            fetchUserRepositories()
+              .then((res) => {
+                if (Array.isArray(res?.repositories)) {
+                  setSavedRepositories(res.repositories);
+                }
+              })
+              .catch(() => {});
+          }
           return;
         }
 
@@ -261,7 +277,7 @@ export default function App() {
         stopPolling();
       }
     },
-    [stopPolling]
+    [authEnabled, authUser, stopPolling]
   );
 
   const runAstAnalysis = useCallback(
@@ -324,6 +340,44 @@ export default function App() {
     }
   }, [ingestedRepo, stopPolling]);
 
+  const loadUserRepositories = useCallback(async () => {
+    if (authEnabled !== true || !authUser) {
+      reposRequestRef.current += 1;
+      setSavedRepositories([]);
+      setReposLoading(false);
+      setReposError('');
+      return;
+    }
+    const requestId = ++reposRequestRef.current;
+    setReposLoading(true);
+    setReposError('');
+    try {
+      const data = await fetchUserRepositories();
+      if (requestId !== reposRequestRef.current) return;
+      setSavedRepositories(Array.isArray(data?.repositories) ? data.repositories : []);
+    } catch (err) {
+      if (requestId !== reposRequestRef.current) return;
+      setReposError(
+        err?.response?.data?.error || err?.message || 'Unable to load your repositories.'
+      );
+    } finally {
+      if (requestId === reposRequestRef.current) {
+        setReposLoading(false);
+      }
+    }
+  }, [authEnabled, authUser]);
+
+  useEffect(() => {
+    if (authEnabled === true && authUser) {
+      loadUserRepositories();
+    } else {
+      reposRequestRef.current += 1;
+      setSavedRepositories([]);
+      setReposLoading(false);
+      setReposError('');
+    }
+  }, [authEnabled, authUser, loadUserRepositories]);
+
   const handleRepositoryIngested = (repo) => {
     stopPolling();
     analysisRequestRef.current += 1;
@@ -341,8 +395,139 @@ export default function App() {
         ? { used: 0, remaining: repo.previewChatLimit || 5, limit: repo.previewChatLimit || 5 }
         : null
     );
+    if (authEnabled === true && authUser) {
+      loadUserRepositories();
+    }
     runAstAnalysis(repo);
   };
+
+  const handleSelectSavedRepository = useCallback(
+    async (repo) => {
+      if (!repo?.id) return;
+      stopPolling();
+      const requestId = ++analysisRequestRef.current;
+      activeRepoIdRef.current = repo.id;
+      setIngestedRepo(repo);
+      setAnalysis(null);
+      setGraph(null);
+      setAnalysisJob(null);
+      setIsAnalyzing(false);
+      setAnalysisError('');
+      setDeleteError('');
+      setWorkspaceNotice('');
+      setCodeViewerTarget(null);
+      setPreviewQuota(null);
+      setActiveWorkspaceTab('architecture');
+
+      if (!repo.analyzed) {
+        setIsAnalyzing(true);
+        try {
+          const statusRes = await fetchAnalysisStatus(repo.id);
+          if (
+            !isCurrentRepoRequest({
+              requestId,
+              activeRequestId: analysisRequestRef.current,
+              requestedRepositoryId: repo.id,
+              activeRepositoryId: activeRepoIdRef.current,
+            })
+          ) {
+            return;
+          }
+          const job = statusRes?.analysisJob || null;
+          setAnalysisJob(job);
+          if (job?.status === 'running' || job?.status === 'queued') {
+            pollTimerRef.current = setTimeout(() => {
+              pollAnalysis(repo.id, requestId);
+            }, 400);
+          } else if (statusRes?.hasCompletedAnalysis) {
+            const [analysisRes, graphRes] = await Promise.all([
+              fetchRepositoryAnalysis(repo.id),
+              fetchRepositoryGraph(repo.id),
+            ]);
+            if (
+              !isCurrentRepoRequest({
+                requestId,
+                activeRequestId: analysisRequestRef.current,
+                requestedRepositoryId: repo.id,
+                activeRepositoryId: activeRepoIdRef.current,
+              })
+            ) {
+              return;
+            }
+            setAnalysis(analysisRes?.analysis || null);
+            setGraph(graphRes?.graph || null);
+            setIsAnalyzing(false);
+          } else {
+            setIsAnalyzing(false);
+          }
+        } catch (err) {
+          if (
+            !isCurrentRepoRequest({
+              requestId,
+              activeRequestId: analysisRequestRef.current,
+              requestedRepositoryId: repo.id,
+              activeRepositoryId: activeRepoIdRef.current,
+            })
+          ) {
+            return;
+          }
+          setAnalysisError(
+            err?.response?.data?.error || err?.message || 'Unable to load repository status.'
+          );
+          setIsAnalyzing(false);
+        }
+        return;
+      }
+
+      setIsAnalyzing(true);
+      try {
+        const [analysisRes, graphRes] = await Promise.all([
+          fetchRepositoryAnalysis(repo.id),
+          fetchRepositoryGraph(repo.id),
+        ]);
+        if (
+          !isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: repo.id,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          return;
+        }
+        setAnalysis(analysisRes?.analysis || null);
+        setGraph(graphRes?.graph || null);
+      } catch (err) {
+        if (
+          !isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: repo.id,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          return;
+        }
+        setAnalysisError(
+          err?.response?.data?.error ||
+            err?.message ||
+            'Unable to load analysis and graph for the selected repository.'
+        );
+      } finally {
+        if (
+          isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: repo.id,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          setIsAnalyzing(false);
+        }
+      }
+    },
+    [pollAnalysis, stopPolling]
+  );
 
   const isAnonymousPreview = authEnabled === true && !authUser;
 
@@ -427,6 +612,10 @@ export default function App() {
     } catch {
       // Clear local session state even if server logout fails
     }
+    reposRequestRef.current += 1;
+    setSavedRepositories([]);
+    setReposLoading(false);
+    setReposError('');
     setAuthUser(null);
     setSessionNotice('');
     setShowAuthModal(false);
@@ -526,6 +715,16 @@ export default function App() {
               isAnonymousPreview={isAnonymousPreview}
               onRequireAuth={handleRequireAuth}
             />
+            {authEnabled === true && authUser && (
+              <RepositorySwitcher
+                repositories={savedRepositories}
+                activeRepositoryId={ingestedRepo?.id || null}
+                loading={reposLoading}
+                error={reposError}
+                onSelectRepository={handleSelectSavedRepository}
+                onRefresh={loadUserRepositories}
+              />
+            )}
             <RepositorySummary
               repository={ingestedRepo}
               analysis={analysis}

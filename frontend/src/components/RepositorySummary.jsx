@@ -194,45 +194,47 @@ export default function RepositorySummary({
           </div>
         )}
 
-        {/* Real File Metrics */}
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-            <div className="flex items-center justify-between text-slate-500">
-              <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">Total Files</span>
-              <Files className="h-4 w-4 text-slate-400" />
+        {/* Real File Metrics (shown when discovery metadata is present; avoids fabricated 0s on saved-repo switch) */}
+        {typeof repository.totalFiles === 'number' && (
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">Total Files</span>
+                <Files className="h-4 w-4 text-slate-400" />
+              </div>
+              <div className="mt-2 font-display text-3xl font-bold text-slate-950">
+                {repository.totalFiles}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">Discovered outside ignored trees</p>
             </div>
-            <div className="mt-2 font-display text-3xl font-bold text-slate-950">
-              {repository.totalFiles}
-            </div>
-            <p className="mt-1 text-xs text-slate-500">Discovered outside ignored trees</p>
-          </div>
 
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5">
-            <div className="flex items-center justify-between text-[#394eff]">
-              <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">
-                Supported Source
-              </span>
-              <FileCode2 className="h-4 w-4" />
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5">
+              <div className="flex items-center justify-between text-[#394eff]">
+                <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">
+                  Supported Source
+                </span>
+                <FileCode2 className="h-4 w-4" />
+              </div>
+              <div className="mt-2 font-display text-3xl font-bold text-slate-950">
+                {repository.supportedFiles ?? '—'}
+              </div>
+              <p className="mt-1 text-xs text-slate-600">Ready for AST &amp; graph analysis</p>
             </div>
-            <div className="mt-2 font-display text-3xl font-bold text-slate-950">
-              {repository.supportedFiles}
-            </div>
-            <p className="mt-1 text-xs text-slate-600">Ready for AST &amp; graph analysis</p>
-          </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-            <div className="flex items-center justify-between text-slate-500">
-              <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">Excluded</span>
-              <ShieldAlert className="h-4 w-4 text-slate-400" />
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex items-center justify-between text-slate-500">
+                <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">Excluded</span>
+                <ShieldAlert className="h-4 w-4 text-slate-400" />
+              </div>
+              <div className="mt-2 font-display text-3xl font-bold text-slate-950">
+                {repository.excludedFiles ?? '—'}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Secrets, binaries, builds &amp; oversized
+              </p>
             </div>
-            <div className="mt-2 font-display text-3xl font-bold text-slate-950">
-              {repository.excludedFiles}
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Secrets, binaries, builds &amp; oversized
-            </p>
           </div>
-        </div>
+        )}
 
         {/* Excluded File Breakdown */}
         {repository.excludedBreakdown && (
@@ -451,7 +453,8 @@ export default function RepositorySummary({
           </div>
         )}
 
-        {/* Language Distribution */}
+        {/* Language Distribution (hidden when switching to a saved repo without discovery counts) */}
+        {(languageEntries.length > 0 || typeof repository.totalFiles === 'number') && (
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -507,6 +510,7 @@ export default function RepositorySummary({
             </p>
           )}
         </div>
+        )}
       </div>
     </section>
   );

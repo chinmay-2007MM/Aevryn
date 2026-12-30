@@ -16,6 +16,87 @@ import {
 import { askRepositoryChat } from '../services/api';
 import { resolveEvidenceState } from '../utils/assistantEvidence';
 import { isCurrentRepoRequest } from '../utils/previewActions';
+import { parseMarkdownBlocks } from '../utils/safeMarkdown';
+
+function renderInlineTokens(tokens, keyPrefix) {
+  return tokens.map((token, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if (token.type === 'bold') {
+      return (
+        <strong key={key} className="font-semibold text-white">
+          {token.value}
+        </strong>
+      );
+    }
+    if (token.type === 'code') {
+      return (
+        <code
+          key={key}
+          className="rounded border border-white/15 bg-black/50 px-1.5 py-0.5 font-mono text-[12.5px] text-violet-200"
+        >
+          {token.value}
+        </code>
+      );
+    }
+    return token.value;
+  });
+}
+
+function SafeMarkdown({ text }) {
+  const blocks = parseMarkdownBlocks(text);
+  if (blocks.length === 0) return null;
+
+  return (
+    <div className="space-y-2.5 text-[14.5px] leading-relaxed text-zinc-100">
+      {blocks.map((block, idx) => {
+        const key = `md-${idx}`;
+        if (block.type === 'heading') {
+          const sizeClass =
+            block.level <= 2
+              ? 'text-base font-bold text-white'
+              : 'text-[14.5px] font-semibold text-violet-100';
+          return (
+            <h4 key={key} className={`pt-1 font-display ${sizeClass}`}>
+              {renderInlineTokens(block.tokens, key)}
+            </h4>
+          );
+        }
+        if (block.type === 'ul') {
+          return (
+            <ul key={key} className="list-disc space-y-1 pl-5 marker:text-violet-300">
+              {block.items.map((itemTokens, itemIdx) => (
+                <li key={`${key}-li-${itemIdx}`}>
+                  {renderInlineTokens(itemTokens, `${key}-li-${itemIdx}`)}
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.type === 'ol') {
+          return (
+            <ol key={key} className="list-decimal space-y-1 pl-5 marker:text-violet-300">
+              {block.items.map((itemTokens, itemIdx) => (
+                <li key={`${key}-li-${itemIdx}`}>
+                  {renderInlineTokens(itemTokens, `${key}-li-${itemIdx}`)}
+                </li>
+              ))}
+            </ol>
+          );
+        }
+        return (
+          <p key={key}>
+            {block.lines.map((lineTokens, lineIdx) => (
+              <span key={`${key}-l-${lineIdx}`}>
+                {lineIdx > 0 && <br />}
+                {renderInlineTokens(lineTokens, `${key}-l-${lineIdx}`)}
+              </span>
+            ))}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 const SUGGESTED_QUESTIONS = [
   'Explain the architecture of this repository.',
@@ -317,8 +398,8 @@ export default function RepositoryAssistant({
                     )}
                   </div>
 
-                  <div className="mt-3.5 text-[14.5px] leading-relaxed whitespace-pre-wrap text-zinc-100">
-                    {msg.text}
+                  <div className="mt-3.5">
+                    <SafeMarkdown text={msg.text} />
                   </div>
 
                   {evidenceState.showUnverifiedWarning && (
