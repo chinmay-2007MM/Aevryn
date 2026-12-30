@@ -60,3 +60,7 @@ Set `DATABASE_TEST_URL` to a disposable loopback database whose name matches `re
 - Keep static-analysis uncertainty explicit: do not present inferred or unresolved relationships as confirmed runtime execution.
 - Add focused regression tests for bug fixes and run `git diff --check` before submitting changes.
 - In bug reports or pull requests, include reproduction steps, affected files/features, and exact test results (distinguishing passed, failed, skipped, live AI, and fallback results).
+
+## License
+
+By contributing to Aevryn, you agree that your contributions will be licensed under the project's [MIT License](LICENSE).

@@ -1,7 +1,7 @@
 # Aevryn — Development Status
 
 **Last Updated:** 2026-12-30
-**Current State:** Engineering Stages 1–6, Python Stages A–C, and Stages D–I Complete (Local Evaluation / Pre-Packaging)
+**Current State:** Engineering Stages 1–6, Python Stages A–C, Stages D–K, Stage M (Batch 1, Batch 2, and Phase 2 UI corrections), Documentation & MIT Licensing Complete (Local Evaluation / Controlled Beta)
 
 > **Historical note:** The Phase 1–5B entries below are preserved as historical development records from earlier milestones (when the product was named **RepoMind AI**). For current architecture and test commands, see [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -50,13 +50,25 @@
 - [x] Python Stages A–C (multiline `def`/`async def` parsing, cross-file Python calls, FastAPI `Depends(...)` / `Annotated` aliases, explicit Time Machine `impactCompleteness`)
 - [x] Stages D–H (Data-Flow barrel re-export/static method/bind/dedup fixes, false Django Ninja signal removal, graph edge deduplication, Compose/Traefik/DB infrastructure discovery, Python entry-point detection, `missing_evidence_only` confidence cap)
 - [x] Stage I (auth/DB/overview retrieval precision, complete `models.py` excerpt window, exact `method + path` Bug Investigator REST execution paths, broad overview classification)
+- [x] Stage J & Stage K (architecture/security/contributing documentation, README clone URL, and controlled Git packaging)
+- [x] Feedback page (`POST /api/feedback` → JSONL storage), Supported Languages landing section, and **50 MB** default ZIP archive limit (`MAX_ZIP_SIZE_BYTES=52428800`)
+- [x] Stage M Batch 1 & Batch 2 (`M-02` fallback counts, `M-03` anonymous-to-auth transition, `M-07` stale-response guards, `M-08` Flagsmith error handling, `M-09` retrieval precision & `POST` vs `Post` matching, `M-05` TS higher-order `const` exports, `M-06` Python `EXTENDS` edges & verified `CALLS` reuse in Data-Flow, `M-01` scoped-ZIP guidance, `M-15` ZIP `entry.getData()` bomb error mapping)
+- [x] Stage M Phase 2 UI corrections (`RepositorySwitcher.jsx` authenticated listing/switching, empty `Language Distribution` box fix on saved repos, zero-dependency `safeMarkdown.js` rendering in Repository Assistant, `favicon.svg` and `favicon.ico`)
+- [x] Complete `README.md` rewrite, documentation alignment, and MIT `LICENSE` (`Copyright (c) 2026 Chinmay Mahajan`)
+
+### Latest Verified Application Test Baselines (commit `87f3e43`)
+- Backend suite (`cd backend && npm test`, `DATABASE_TEST_URL` unset): **310 passed, 0 failed, 2 skipped** (`312` total)
+- Frontend suite (`cd frontend && npm test`): **41 passed, 0 failed**
+- Frontend production build (`cd frontend && npm run build`): **Passed**
+- Real PostgreSQL integration suites (disposable PG 16, verified during Stage M): **14/14 passed**
+- Stage M Phase 2 isolated browser verification: **7/7 final read-only checks passed**
 
 ## Pending Tasks
 
-- [ ] Run PostgreSQL integration suites against a disposable `DATABASE_TEST_URL` (`repomind_test*`)
+- [ ] Run PostgreSQL integration suites continuously in CI against a disposable `DATABASE_TEST_URL` (`repomind_test*`)
 - [ ] Capture genuine browser screenshots of the rendered System Design Map and core views under `docs/assets/`
-- [ ] Decide repository `LICENSE` and package/commit approved working-tree changes
+- [ ] Persist compact analysis/graph snapshots and feedback submissions in PostgreSQL (future enhancement)
 
 ## Next Exact Milestone
 
-**Stage K — Final Packaging, Screenshot Capture & Submission** (pending explicit maintainer approval)
+**Screenshot Capture, Release Readiness Review & Optional Persistence Enhancements** (pending maintainer approval)

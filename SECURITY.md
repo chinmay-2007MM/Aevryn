@@ -34,13 +34,15 @@ Do not open public issues containing API keys, session cookies, private reposito
 - Shallow clones disable symlinks, submodule recursion, and Git HTTP redirect following (`core.symlinks=false`, `submodule.recurse=false`, `http.followRedirects=false`).
 
 ### ZIP Extraction Safety (`zipService.js`, `utils/pathSecurity.js`)
-- Checks ZIP magic bytes (`PK`), maximum archive size (Multer limit), maximum entry count, and maximum declared/actual uncompressed bytes (ZIP-bomb protection).
+- Checks ZIP magic bytes (`PK`), maximum archive size (default **50 MB**, `MAX_ZIP_SIZE_BYTES=52428800`, enforced by Multer and client-side check), maximum entry count (`5000`), and maximum declared/actual uncompressed bytes (default **100 MB**, ZIP-bomb protection).
+- Maps `adm-zip` `entry.getData()` decompression-limit failures and corrupted archive errors cleanly to HTTP `413` / `400`.
 - Rejects symbolic link entries, path traversal (`..`), absolute paths, and drive-letter entries.
 
-### Read-Only Source Viewer & Sensitive-File Filtering (`repositoryFileService.js`, `utils/repositoryFilters.js`)
+### Read-Only Source Viewer, Safe Rendering & Sensitive-File Filtering (`repositoryFileService.js`, `utils/repositoryFilters.js`, `utils/safeMarkdown.js`)
 - Source file access is strictly read-only, session-scoped, and bounded by file-size (1 MB), line-count (300), and response-size (120 KB) limits.
 - Blocks null bytes, multi-pass URL-encoded traversal, backslash/UNC/ADS paths, excluded directories, binary files, sensitive files (such as `.env`), and symlink escapes via realpath containment checks.
 - Prompts sent to Gemini wrap repository content inside `<UNTRUSTED_REPOSITORY_DATA>` delimiters and validate model citations against allowlisted non-excluded repository paths.
+- Repository Assistant responses render via a zero-dependency plain-token React Markdown renderer (`frontend/src/utils/safeMarkdown.js`) without `dangerouslySetInnerHTML` or raw HTML injection.
 
 ### API Abuse Protection & Lifecycle (`middleware/rateLimit.js`, `sessionCleanupService.js`)
 - Separate single-process rate limiters protect general API, auth, ingestion, AI/analysis, release mutations, and anonymous preview routes.
@@ -54,4 +56,5 @@ Do not open public issues containing API keys, session cookies, private reposito
 - **Best-effort secret detection:** File filters exclude common sensitive filenames, but secrets embedded inside ordinary source files may still be read or forwarded when AI features are invoked.
 - **Third-party AI boundary:** When Gemini features are used, bounded source excerpts, graph metadata, and prompts are sent to the Google Gemini API. Do not submit secrets or restricted repositories.
 - **Single-process in-memory state:** Active workspace sessions and rate-limit counters are stored in process memory and do not share state across multiple instances or survive restarts.
+- **File-based feedback storage:** `POST /api/feedback` validates payloads and enforces Origin/rate-limit middleware, but appends submissions to `backend/tmp/feedback/submissions.jsonl` on local disk rather than PostgreSQL.
 - **TOCTOU / OS filesystem nuances:** Realpath checks and file-size guards mitigate common escape paths, but full container/OS sandboxing is recommended for untrusted multi-tenant deployments.
