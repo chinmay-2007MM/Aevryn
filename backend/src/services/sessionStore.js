@@ -199,6 +199,8 @@ export function saveAnalysisToSession(
     summary,
     failedFiles,
     unresolvedDependencies,
+    unresolvedCallSites,
+    callResolutionCounts,
     parsedFiles,
     architectureSignals,
     crossLanguageLinks,
@@ -216,6 +218,8 @@ export function saveAnalysisToSession(
     ...summary,
     failedFileDetails: failedFiles,
     unresolvedDependencies,
+    unresolvedCallSites: Array.isArray(unresolvedCallSites) ? unresolvedCallSites : [],
+    callResolutionCounts: callResolutionCounts || null,
     profile: profile || null,
     analyzedAt: new Date().toISOString(),
   };

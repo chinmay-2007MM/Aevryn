@@ -87,8 +87,11 @@ test('Stage 1B.6: resolvePythonImportTarget resolves relative and backend-prefix
   assert.equal(abs.resolutionStatus, 'resolved');
   assert.equal(abs.targetPath, 'backend/apps/core/utils.py');
 
-  const ext = resolvePythonImportTarget('backend/apps/owasp/views.py', 'django.http', discovered);
+  const ext = resolvePythonImportTarget('backend/apps/owasp/views.py', 'django.http', discovered, null, {
+    declaredDependencies: [{ name: 'django', manifestPath: 'backend/pyproject.toml' }],
+  });
   assert.equal(ext.resolutionStatus, 'external');
+  assert.equal(ext.dependencyClassification, 'third_party_declared');
   assert.equal(ext.targetPath, null);
 });
 

@@ -242,9 +242,21 @@ export const djangoAdapter = {
     }
 
     // 8. Django Ninja routes & DRF Router registrations (statically detectable literals)
+    // Require Django/Django Ninja evidence and exclude FastAPI files so FastAPI @router.<method>
+    // decorators are never misclassified as Django Ninja.
+    const hasDjangoNinjaEvidence =
+      /(?:^|\n)\s*(?:from\s+ninja(?:\.[A-Za-z0-9_]+)*\s+import|import\s+ninja\b)/m.test(content) ||
+      /\bNinjaAPI\s*\(/.test(content);
+    const hasDjangoFileEvidence =
+      hasDjangoNinjaEvidence ||
+      /\b(?:INSTALLED_APPS|ROOT_URLCONF|urlpatterns|django\.)\b/.test(content) ||
+      /\brouter\.register\s*\(/.test(content);
+    const hasFastApiEvidence =
+      /(?:^|\n)\s*(?:from\s+fastapi(?:\.[A-Za-z0-9_]+)*\s+import|import\s+fastapi\b)/m.test(content) ||
+      /\b(?:FastAPI|APIRouter)\s*\(/.test(content);
     const ninjaRe = /^\s*@(?:api|router)\.(get|post|put|patch|delete)\s*\(\s*['"]([^'"]+)['"]/gm;
     let ninjaMatch;
-    while ((ninjaMatch = ninjaRe.exec(content)) !== null) {
+    while (hasDjangoFileEvidence && !hasFastApiEvidence && (ninjaMatch = ninjaRe.exec(content)) !== null) {
       signals.push(
         makeSignal({
           adapter: 'django',

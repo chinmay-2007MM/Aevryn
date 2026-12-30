@@ -99,7 +99,9 @@ export async function authenticateUser(email) {
       [
         'backend/src/models/User.js',
         `
-export default { name: 'UserModel' };
+import mongoose from 'mongoose';
+const User = mongoose.model('User', {});
+export default User;
 `,
       ],
     ]);
@@ -113,6 +115,8 @@ export default { name: 'UserModel' };
 
     const traceBody = await traceRes.json();
     assert.equal(traceBody.success, true);
+    assert.equal(traceBody.repositoryId, repoId);
+    assert.equal(traceBody.trace.repositoryId, repoId);
     assert.ok(traceBody.trace.disclaimer.includes('Static analysis'));
     assert.ok(traceBody.trace.paths.length >= 1);
 

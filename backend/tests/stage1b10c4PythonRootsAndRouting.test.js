@@ -75,24 +75,28 @@ test('Stage 1B.10C.4: discoverPythonSourceRoots supports arbitrary src, nested, 
     'backend/src/apps/api/rest/v0/structured_search.py',
     'django.db.models',
     files,
-    roots
+    roots,
+    { declaredDependencies: [{ name: 'django', manifestPath: 'backend/pyproject.toml' }] }
   );
   assert.equal(ext1.resolutionStatus, 'external');
+  assert.equal(ext1.dependencyClassification, 'third_party_declared');
   assert.equal(ext1.packageName, 'django');
 
   const ext2 = resolvePythonImportTarget(
     'backend/src/apps/common/search/query_parser.py',
     'pyparsing',
     files,
-    roots
+    roots,
+    { declaredDependencies: [{ name: 'pyparsing', manifestPath: 'backend/pyproject.toml' }] }
   );
   assert.equal(ext2.resolutionStatus, 'external');
+  assert.equal(ext2.dependencyClassification, 'third_party_declared');
   assert.equal(ext2.packageName, 'pyparsing');
 });
 
 test('Stage 1B.10C.4: graph builds internal IMPORTS edge across custom src layout, isolates Django routing from SyncDjangoSession, and keeps OAuth paths', async () => {
   const dir = await createTempRepo({
-    'srv/pyproject.toml': '[project]\nname = "multi"\ndependencies = ["django", "strawberry-graphql"]\n',
+    'srv/pyproject.toml': '[project]\nname = "multi"\ndependencies = ["django", "strawberry-graphql", "pyparsing"]\n',
     'srv/src/settings/urls.py':
       'from django.urls import path\nurlpatterns = [path("api/v0/", include("core.urls"))]\n',
     'srv/src/core/search/query_parser.py':

@@ -79,6 +79,111 @@ function resolveConfigExtendsPath(fromConfigPath, extendSpecifier, discoveredFil
   return null;
 }
 
+function isConfigFilePath(relativePath) {
+  const base = path.posix.basename(relativePath);
+  return /^(tsconfig|jsconfig)(\.[a-z0-9_-]+)?\.json$/i.test(base);
+}
+
+function resolveConfigReferencePath(fromConfigPath, referencePath, discoveredFileSet) {
+  if (typeof referencePath !== 'string' || !referencePath.trim()) return null;
+  const specifier = referencePath.trim().replace(/\\/g, '/');
+  if (path.posix.isAbsolute(specifier) || /^[A-Za-z]:/.test(specifier)) return null;
+
+  const configDir = path.posix.dirname(fromConfigPath);
+  const joined = path.posix.normalize(path.posix.join(configDir, specifier));
+  if (!isWithinRepoBoundary(joined)) return null;
+
+  if (isConfigFilePath(joined) && discoveredFileSet.has(joined)) return joined;
+
+  const directoryConfig = path.posix.join(joined, 'tsconfig.json');
+  if (isWithinRepoBoundary(directoryConfig) && discoveredFileSet.has(directoryConfig)) {
+    return directoryConfig;
+  }
+  return null;
+}
+
+function configPatternMatchesFile(pattern, configDir, sourceRelativePath) {
+  if (typeof pattern !== 'string' || !pattern.trim()) return false;
+  const normalizedPattern = pattern.trim().replace(/\\/g, '/');
+  if (path.posix.isAbsolute(normalizedPattern) || /^[A-Za-z]:/.test(normalizedPattern)) return false;
+
+  const joinedPattern = path.posix.normalize(
+    path.posix.join(configDir === '.' ? '' : configDir, normalizedPattern)
+  );
+  if (!isWithinRepoBoundary(joinedPattern)) return false;
+
+  if (!/[*?]/.test(joinedPattern)) {
+    return sourceRelativePath === joinedPattern || sourceRelativePath.startsWith(`${joinedPattern}/`);
+  }
+
+  let regexSource = '^';
+  for (let index = 0; index < joinedPattern.length; index += 1) {
+    const char = joinedPattern[index];
+    if (char === '*' && joinedPattern[index + 1] === '*') {
+      if (joinedPattern[index + 2] === '/') {
+        regexSource += '(?:.*/)?';
+        index += 2;
+      } else {
+        regexSource += '.*';
+        index += 1;
+      }
+    } else if (char === '*') {
+      regexSource += '[^/]*';
+    } else if (char === '?') {
+      regexSource += '[^/]';
+    } else {
+      regexSource += char.replace(/[|\\{}()[\]^$+.]/g, '\\$&');
+    }
+  }
+  regexSource += '$';
+  return new RegExp(regexSource).test(sourceRelativePath);
+}
+
+function configProjectIncludesFile(config, sourceRelativePath) {
+  const scope = config?.projectScope;
+  if (!scope) return true;
+  if (scope.unresolved) return false;
+
+  const sourcePath = sourceRelativePath.replace(/\\/g, '/');
+  const listedFiles = scope.files;
+  const explicitlyListed = Array.isArray(listedFiles) && listedFiles.some((entry) => {
+    const filePath = typeof entry === 'string' ? entry : entry?.path;
+    const baseDir = typeof entry === 'string' ? config.dir : entry?.baseDir;
+    if (typeof filePath !== 'string' || typeof baseDir !== 'string') return false;
+    const joined = path.posix.normalize(
+      path.posix.join(baseDir === '.' ? '' : baseDir, filePath.replace(/\\/g, '/'))
+    );
+    return isWithinRepoBoundary(joined) && joined === sourcePath;
+  });
+  if (explicitlyListed) return true;
+
+  if (Array.isArray(listedFiles) && !scope.include) return false;
+  const includePatterns = scope.include || [{ pattern: '**/*', baseDir: config.dir }];
+  const isIncluded = includePatterns.some((entry) =>
+    configPatternMatchesFile(entry.pattern, entry.baseDir, sourcePath)
+  );
+  if (!isIncluded) return false;
+
+  return !(scope.exclude || []).some((entry) =>
+    configPatternMatchesFile(entry.pattern, entry.baseDir, sourcePath)
+  );
+}
+
+function configPathAliasMatches(specifier, config) {
+  for (const pattern of Object.keys(config?.paths || {})) {
+    if (!pattern.includes('*')) {
+      if (specifier === pattern) return true;
+      continue;
+    }
+    if (pattern === '*') continue;
+    const starIndex = pattern.indexOf('*');
+    const prefix = pattern.slice(0, starIndex);
+    const suffix = pattern.slice(starIndex + 1);
+    if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) return true;
+  }
+  return false;
+}
+
 /**
  * Loads and flattens tsconfig/jsconfig inheritance chains safely within the repo root.
  * Detects cycles and preserves per-directory scoping so aliases never leak across apps.
@@ -178,11 +283,77 @@ export async function buildModuleResolutionContext({
     return merged;
   }
 
+  async function flattenProjectScope(relPath, visiting = new Set()) {
+    if (visiting.has(relPath)) {
+      return { files: null, include: null, exclude: [], unresolved: true };
+    }
+    const nextVisiting = new Set(visiting);
+    nextVisiting.add(relPath);
+    const raw = await loadConfig(relPath);
+    const configDir = path.posix.dirname(relPath);
+    let merged = { files: null, include: null, exclude: [], unresolved: false };
+    if (!raw) return { ...merged, unresolved: true };
+
+    const extendsList = typeof raw.extends === 'string'
+      ? [raw.extends]
+      : Array.isArray(raw.extends)
+        ? raw.extends.filter((specifier) => typeof specifier === 'string')
+        : [];
+    for (const extendSpecifier of extendsList) {
+      const parentPath = resolveConfigExtendsPath(relPath, extendSpecifier, discoveredFileSet);
+      if (!parentPath) continue;
+      const parentScope = await flattenProjectScope(parentPath, nextVisiting);
+      merged = {
+        files: parentScope.files,
+        include: parentScope.include,
+        exclude: parentScope.exclude,
+        unresolved: parentScope.unresolved,
+      };
+    }
+
+    if (Array.isArray(raw.files)) {
+      merged.files = raw.files
+        .filter((filePath) => typeof filePath === 'string')
+        .map((filePath) => ({ path: filePath, baseDir: configDir }));
+    }
+    if (Array.isArray(raw.include)) {
+      merged.include = raw.include
+        .filter((pattern) => typeof pattern === 'string')
+        .map((pattern) => ({ pattern, baseDir: configDir }));
+    }
+    if (Array.isArray(raw.exclude)) {
+      merged.exclude = raw.exclude
+        .filter((pattern) => typeof pattern === 'string')
+        .map((pattern) => ({ pattern, baseDir: configDir }));
+    }
+    if (Array.isArray(raw.files) || Array.isArray(raw.include)) merged.unresolved = false;
+    return merged;
+  }
+
   const configsByDir = [];
+  const configsByPath = new Map();
   for (const cfgPath of configPaths) {
     const base = path.posix.basename(cfgPath).toLowerCase();
-    // Skip non-primary reference-only configs if a primary tsconfig.json exists in same dir
     const configDir = path.posix.dirname(cfgPath);
+    const raw = await loadConfig(cfgPath);
+    const flattened = await flattenConfig(cfgPath);
+    const references = Array.isArray(raw?.references)
+      ? raw.references.map((reference) => reference?.path).filter((referencePath) => typeof referencePath === 'string')
+      : [];
+    const projectScope = await flattenProjectScope(cfgPath);
+    const config = {
+      path: cfgPath,
+      dir: configDir,
+      ...flattened,
+      projectScope,
+      hasProjectReferences: references.length > 0,
+      referencePaths: references,
+      references: [],
+    };
+    configsByPath.set(cfgPath, config);
+
+    // Keep the existing primary-config preference for ordinary directory lookup.
+    // Referenced secondary configs are retained separately and selected by project scope.
     if (
       base !== 'tsconfig.json' &&
       base !== 'jsconfig.json' &&
@@ -190,12 +361,18 @@ export async function buildModuleResolutionContext({
     ) {
       continue;
     }
-    const flattened = await flattenConfig(cfgPath);
-    configsByDir.push({
-      path: cfgPath,
-      dir: configDir,
-      ...flattened,
-    });
+    configsByDir.push(config);
+  }
+
+  for (const config of configsByPath.values()) {
+    for (const referencePath of config.referencePaths) {
+      const resolvedPath = resolveConfigReferencePath(config.path, referencePath, discoveredFileSet);
+      if (!resolvedPath || !configsByPath.has(resolvedPath)) {
+        warnings.push(`Invalid project reference "${referencePath}" referenced by ${config.path}`);
+        continue;
+      }
+      config.references.push(resolvedPath);
+    }
   }
 
   // Sort longest directory prefix first so nested app configs match before root config
@@ -217,28 +394,74 @@ export async function buildModuleResolutionContext({
 
   return {
     configsByDir,
+    configsByPath,
     workspaceMembers,
     warnings,
   };
 }
 
-function selectConfigForFile(sourceRelativePath, resolutionContext) {
-  if (!resolutionContext?.configsByDir?.length) return null;
-  const sourceDir = path.posix.dirname(sourceRelativePath);
+function selectReferencedConfigForFile(sourceRelativePath, config, resolutionContext, visiting = new Set()) {
+  if (!config.hasProjectReferences) return { status: 'resolved', config };
+  if (visiting.has(config.path)) return { status: 'unresolved', candidates: [] };
+  const nextVisiting = new Set(visiting);
+  nextVisiting.add(config.path);
 
-  for (const cfg of resolutionContext.configsByDir) {
-    if (cfg.dir === '.') return cfg;
-    if (sourceDir === cfg.dir || sourceDir.startsWith(`${cfg.dir}/`)) {
-      return cfg;
-    }
+  const referencedConfigs = (config.references || [])
+    .map((configPath) => resolutionContext.configsByPath?.get(configPath))
+    .filter(Boolean);
+  const applicableReferences = referencedConfigs.filter((candidate) =>
+    configProjectIncludesFile(candidate, sourceRelativePath)
+  );
+
+  if (applicableReferences.length > 1) {
+    return { status: 'ambiguous', candidates: applicableReferences };
   }
-  return null;
+  if (applicableReferences.length === 1) {
+    return selectReferencedConfigForFile(
+      sourceRelativePath,
+      applicableReferences[0],
+      resolutionContext,
+      nextVisiting
+    );
+  }
+
+  if (configProjectIncludesFile(config, sourceRelativePath)) {
+    return { status: 'resolved', config };
+  }
+  return { status: 'unresolved', candidates: referencedConfigs };
+}
+
+function selectConfigForFile(sourceRelativePath, resolutionContext) {
+  if (!resolutionContext?.configsByDir?.length) return { status: 'none', config: null };
+  const sourceDir = path.posix.dirname(sourceRelativePath);
+  const matchingConfigs = resolutionContext.configsByDir.filter((cfg) =>
+    cfg.dir === '.' || sourceDir === cfg.dir || sourceDir.startsWith(`${cfg.dir}/`)
+  );
+  if (!matchingConfigs.length) return { status: 'none', config: null };
+
+  const longestDirLength = Math.max(...matchingConfigs.map((cfg) => cfg.dir === '.' ? 0 : cfg.dir.length));
+  const nearestConfigs = matchingConfigs.filter((cfg) =>
+    (cfg.dir === '.' ? 0 : cfg.dir.length) === longestDirLength
+  );
+  let config = nearestConfigs[0];
+  if (nearestConfigs.length > 1) {
+    const scopedMatches = nearestConfigs.filter((candidate) =>
+      configProjectIncludesFile(candidate, sourceRelativePath)
+    );
+    if (scopedMatches.length !== 1) {
+      return { status: 'ambiguous', candidates: scopedMatches.length ? scopedMatches : nearestConfigs };
+    }
+    config = scopedMatches[0];
+  }
+
+  return selectReferencedConfigForFile(sourceRelativePath, config, resolutionContext);
 }
 
 function resolveWithPaths(specifier, cfg, discoveredFileSet) {
   if (!cfg?.paths) return { status: 'none' };
 
   const matches = new Set();
+  let matchedExplicitAlias = false;
   for (const [pattern, targets] of Object.entries(cfg.paths)) {
     const originDir = cfg.pathOrigins?.[pattern] ?? cfg.dir;
     const effectiveBase =
@@ -248,6 +471,7 @@ function resolveWithPaths(specifier, cfg, discoveredFileSet) {
 
     if (!pattern.includes('*')) {
       if (specifier !== pattern) continue;
+      matchedExplicitAlias = true;
       for (const target of targets) {
         const joined = path.posix.normalize(path.posix.join(effectiveBase, target));
         const resolved = tryResolveLocalCandidate(joined, discoveredFileSet);
@@ -258,6 +482,7 @@ function resolveWithPaths(specifier, cfg, discoveredFileSet) {
       const prefix = pattern.slice(0, starIdx);
       const suffix = pattern.slice(starIdx + 1);
       if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) continue;
+      if (pattern !== '*') matchedExplicitAlias = true;
       const wildcardMatch = specifier.slice(prefix.length, specifier.length - suffix.length);
       if (!wildcardMatch || wildcardMatch.includes('..')) continue;
 
@@ -276,6 +501,7 @@ function resolveWithPaths(specifier, cfg, discoveredFileSet) {
   if (matches.size > 1) {
     return { status: 'ambiguous', candidates: Array.from(matches) };
   }
+  if (matchedExplicitAlias) return { status: 'unresolved' };
   return { status: 'none' };
 }
 
@@ -361,8 +587,30 @@ export function resolveImportTarget(
     };
   }
 
-  // Try nearest ancestor tsconfig/jsconfig (paths aliases + baseUrl)
-  const cfg = selectConfigForFile(sourceRelativePath, resolutionContext);
+  // Select only the config proven applicable to this file. Project-reference overlap
+  // remains ambiguous instead of depending on discovery order.
+  const configSelection = selectConfigForFile(sourceRelativePath, resolutionContext);
+  const configCandidates = configSelection.status === 'resolved'
+    ? [configSelection.config]
+    : configSelection.candidates || [];
+  if (configSelection.status === 'ambiguous' || configSelection.status === 'unresolved') {
+    const matchingAliasConfigs = configCandidates.filter((candidate) =>
+      configPathAliasMatches(specifier, candidate)
+    );
+    if (matchingAliasConfigs.length) {
+      return {
+        sourcePath: sourceRelativePath,
+        specifier,
+        targetPath: null,
+        packageName: null,
+        kind: 'unresolved',
+        resolutionStatus: configSelection.status === 'ambiguous' ? 'ambiguous' : 'unresolved',
+        resolutionEvidence: 'tsconfig_project_reference',
+      };
+    }
+  }
+
+  const cfg = configSelection.status === 'resolved' ? configSelection.config : null;
   if (cfg) {
     const aliasResult = resolveWithPaths(specifier, cfg, discoveredFileSet);
     if (aliasResult.status === 'resolved') {
@@ -386,6 +634,17 @@ export function resolveImportTarget(
         resolutionStatus: 'ambiguous',
         resolutionEvidence: 'tsconfig_path_alias',
         candidates: aliasResult.candidates,
+      };
+    }
+    if (aliasResult.status === 'unresolved') {
+      return {
+        sourcePath: sourceRelativePath,
+        specifier,
+        targetPath: null,
+        packageName: null,
+        kind: 'unresolved',
+        resolutionStatus: 'unresolved',
+        resolutionEvidence: 'tsconfig_path_alias',
       };
     }
 

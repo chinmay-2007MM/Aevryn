@@ -79,6 +79,7 @@ export function extractRoutesFromParsedFile(parsedFile) {
       relativePath: parsedFile.relativePath,
       line: call.line,
       lineEnd: call.endLine || call.line,
+      ownerFunction: call.caller || '<module>',
       resolutionStatus: isResolved ? 'resolved' : 'unresolved',
     });
   }
@@ -97,10 +98,16 @@ function buildFileImportBindings(parsedFile, discoveredFileSet, resolutionContex
     );
     if (resolved.resolutionStatus !== 'resolved' || !resolved.targetPath) continue;
     if (imp.defaultImport) {
-      bindings.set(imp.defaultImport, resolved.targetPath);
+      bindings.set(imp.defaultImport, { targetPath: resolved.targetPath, importedName: 'default' });
     }
-    for (const named of imp.namedImports || []) {
-      bindings.set(named, resolved.targetPath);
+    const namedBindings = imp.namedImportBindings?.length
+      ? imp.namedImportBindings
+      : (imp.namedImports || []).map((name) => ({ importedName: name, localName: name }));
+    for (const binding of namedBindings) {
+      if (binding.localName) bindings.set(binding.localName, {
+        targetPath: resolved.targetPath,
+        importedName: binding.importedName,
+      });
     }
   }
   return bindings;
@@ -115,63 +122,121 @@ export function resolveMountedRoutes(
   discoveredFileSet,
   resolutionContext = null
 ) {
-  const localRoutesByFile = new Map();
-  const routerVarsByFile = new Map();
+  const routesByScope = new Map();
+  const routersByScope = new Map();
   const importsByFile = new Map();
+  const scopeKey = (filePath, functionName = '<module>', routerName = '<module>') =>
+    `${filePath}::${functionName || '<module>'}::${routerName || '<module>'}`;
 
   for (const pf of parsedFiles) {
     if (!pf?.ok) continue;
-    localRoutesByFile.set(pf.relativePath, extractRoutesFromParsedFile(pf));
-    routerVarsByFile.set(
-      pf.relativePath,
-      new Set((pf.routerVariables || []).map((rv) => rv.name))
-    );
-    importsByFile.set(
-      pf.relativePath,
-      buildFileImportBindings(pf, discoveredFileSet, resolutionContext)
-    );
+    for (const route of extractRoutesFromParsedFile(pf)) {
+      const key = scopeKey(pf.relativePath, route.ownerFunction, route.objectName);
+      if (!routesByScope.has(key)) routesByScope.set(key, []);
+      routesByScope.get(key).push(route);
+    }
+    for (const routerVar of pf.routerVariables || []) {
+      const key = scopeKey(pf.relativePath, routerVar.ownerFunction, routerVar.name);
+      routersByScope.set(key, routerVar);
+    }
+    importsByFile.set(pf.relativePath, buildFileImportBindings(pf, discoveredFileSet, resolutionContext));
   }
 
-  // First pass: collect raw mount edges (sourceFile -> targetFile with prefix)
   const mountsByParent = new Map();
-  const addMount = (parentFile, mount) => {
-    if (!mountsByParent.has(parentFile)) mountsByParent.set(parentFile, []);
-    mountsByParent.get(parentFile).push(mount);
+  const addMount = (parentScope, mount) => {
+    if (!mountsByParent.has(parentScope)) mountsByParent.set(parentScope, []);
+    mountsByParent.get(parentScope).push(mount);
   };
+
+  function exportedRouterScope(targetParsed, importedName) {
+    if (!targetParsed) return null;
+    let routerName = importedName;
+    if (importedName === 'default') {
+      routerName = targetParsed.exports?.find((item) => item.kind === 'default')?.name || null;
+    }
+    let routerVar = targetParsed.routerVariables?.find((item) =>
+      item.ownerFunction === '<module>' && routerName && item.name === routerName
+    );
+    if (!routerVar && importedName === 'default') {
+      const moduleRouters = (targetParsed.routerVariables || []).filter((item) => item.ownerFunction === '<module>' && item.kind === 'router');
+      if (moduleRouters.length === 1) routerVar = moduleRouters[0];
+    }
+    return routerVar ? scopeKey(targetParsed.relativePath, routerVar.ownerFunction, routerVar.name) : null;
+  }
+
+  function factoryRouterScope(targetParsed, factoryName) {
+    const returnedRouter = targetParsed?.routerReturns?.find((item) =>
+      item.functionName === factoryName &&
+      targetParsed.routerVariables?.some((router) =>
+        router.ownerFunction === factoryName && router.name === item.variableName && router.kind === 'router'
+      )
+    );
+    return returnedRouter
+      ? scopeKey(targetParsed.relativePath, factoryName, returnedRouter.variableName)
+      : null;
+  }
 
   for (const pf of parsedFiles) {
     if (!pf?.ok) continue;
-    const routerVars = routerVarsByFile.get(pf.relativePath);
     const imports = importsByFile.get(pf.relativePath);
+    const localRouterScopes = new Map();
+    for (const routerVar of pf.routerVariables || []) {
+      const owner = routerVar.ownerFunction || '<module>';
+      localRouterScopes.set(`${owner}:${routerVar.name}`, scopeKey(pf.relativePath, owner, routerVar.name));
+    }
 
     for (const call of pf.calls || []) {
       if (call.methodName !== 'use' || !call.objectName) continue;
-      if (!EXPRESS_TARGET_HINT.test(call.objectName) && !routerVars.has(call.objectName)) {
-        continue;
-      }
+      const parentFunction = call.caller || '<module>';
+      const parentScope = scopeKey(pf.relativePath, parentFunction, call.objectName);
+      const isLocalRouter = localRouterScopes.has(`${parentFunction}:${call.objectName}`);
+      if (!EXPRESS_TARGET_HINT.test(call.objectName) && !isLocalRouter) continue;
 
       const args = call.rawArgs || [];
       if (args.length < 2) continue;
-
       const prefixArg = args[0];
-      const prefixLiteral =
-        typeof prefixArg?.literalValue === 'string' && prefixArg.literalValue.startsWith('/')
-          ? prefixArg.literalValue
-          : null;
+      const prefixLiteral = typeof prefixArg?.literalValue === 'string' && prefixArg.literalValue.startsWith('/')
+        ? prefixArg.literalValue
+        : null;
       const isDynamicPrefix = prefixLiteral === null;
+      const targetName = args.at(-1)?.text?.trim();
+      if (!targetName) continue;
 
-      // Inspect trailing argument(s) for imported router bindings (skip middleware callbacks)
-      const targetArg = args[args.length - 1];
-      const targetName = targetArg?.text?.trim();
-      if (!targetName || !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(targetName)) continue;
+      let targetScope = null;
+      const identifier = /^([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(targetName);
+      const factoryCall = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(targetName);
+      if (factoryCall) {
+        const factoryName = factoryCall[1];
+        const importBinding = imports.get(factoryName);
+        const targetPath = importBinding?.targetPath || pf.relativePath;
+        const targetParsed = parsedFiles.find((item) => item.relativePath === targetPath);
+        targetScope = factoryRouterScope(targetParsed, factoryName);
+      } else if (identifier) {
+        const targetNameIdentifier = identifier[1];
+        targetScope = localRouterScopes.get(`${parentFunction}:${targetNameIdentifier}`) || null;
+        if (!targetScope) {
+          const factoryBinding = pf.routerFactoryBindings?.find((item) =>
+            item.ownerFunction === parentFunction && item.variableName === targetNameIdentifier
+          );
+          if (factoryBinding) {
+            const importBinding = imports.get(factoryBinding.factoryName);
+            const targetPath = importBinding?.targetPath || pf.relativePath;
+            const targetParsed = parsedFiles.find((item) => item.relativePath === targetPath);
+            targetScope = factoryRouterScope(targetParsed, factoryBinding.factoryName);
+          } else {
+            const importBinding = imports.get(targetNameIdentifier);
+            if (importBinding) {
+            const targetParsed = parsedFiles.find((item) => item.relativePath === importBinding.targetPath);
+            targetScope = exportedRouterScope(targetParsed, importBinding.importedName);
+            }
+          }
+        }
+      }
+      if (!targetScope) continue;
 
-      const targetFile = imports.get(targetName);
-      if (!targetFile) continue;
-
-      addMount(pf.relativePath, {
+      addMount(parentScope, {
         parentFile: pf.relativePath,
-        targetFile,
-        targetName,
+        targetScope,
         prefix: prefixLiteral,
         isDynamicPrefix,
         line: call.line,
@@ -179,91 +244,62 @@ export function resolveMountedRoutes(
     }
   }
 
-  // Determine which files actually look like Express routers (have local routes, Router(), or sub-mounts)
-  function isRouterEvidenceFile(filePath, seen = new Set()) {
-    if (seen.has(filePath)) return false;
-    seen.add(filePath);
-    if ((localRoutesByFile.get(filePath) || []).length > 0) return true;
-    if ((routerVarsByFile.get(filePath) || []).size > 0) return true;
-    const subMounts = mountsByParent.get(filePath) || [];
-    return subMounts.some((m) => isRouterEvidenceFile(m.targetFile, seen));
+  function isRouterEvidence(scope, seen = new Set()) {
+    if (seen.has(scope)) return false;
+    seen.add(scope);
+    if (routesByScope.has(scope) || routersByScope.has(scope)) return true;
+    return (mountsByParent.get(scope) || []).some((mount) => isRouterEvidence(mount.targetScope, seen));
   }
 
-  // Propagate verified mount prefixes with cycle prevention
-  const effectivePrefixesByFile = new Map(); // filePath -> Array<{ prefix, isDynamic, chain }>
-
-  function propagate(filePath, currentPrefix, isDynamic, chain, visiting) {
-    if (visiting.has(filePath)) return;
-    visiting.add(filePath);
-
-    const childMounts = mountsByParent.get(filePath) || [];
-    for (const m of childMounts) {
-      if (!isRouterEvidenceFile(m.targetFile)) continue;
-
-      const nextDynamic = isDynamic || m.isDynamicPrefix;
-      const nextPrefix = nextDynamic
-        ? currentPrefix
-        : joinRoutePaths(currentPrefix, m.prefix || '');
-      const nextChain = [
-        ...chain,
-        {
-          parentFile: m.parentFile,
-          line: m.line,
-          prefix: m.isDynamicPrefix ? '<dynamic>' : m.prefix,
-        },
-      ];
-
-      if (!effectivePrefixesByFile.has(m.targetFile)) {
-        effectivePrefixesByFile.set(m.targetFile, []);
-      }
-      effectivePrefixesByFile.get(m.targetFile).push({
-        prefix: nextPrefix,
-        isDynamic: nextDynamic,
-        chain: nextChain,
-      });
-
-      propagate(m.targetFile, nextPrefix, nextDynamic, nextChain, visiting);
+  const effectivePrefixesByScope = new Map();
+  function propagate(parentScope, currentPrefix, isDynamic, chain, visiting) {
+    if (visiting.has(parentScope)) return;
+    visiting.add(parentScope);
+    for (const mount of mountsByParent.get(parentScope) || []) {
+      if (!isRouterEvidence(mount.targetScope)) continue;
+      const nextDynamic = isDynamic || mount.isDynamicPrefix;
+      const nextPrefix = nextDynamic ? currentPrefix : joinRoutePaths(currentPrefix, mount.prefix || '');
+      const nextChain = [...chain, {
+        parentFile: mount.parentFile,
+        line: mount.line,
+        prefix: mount.isDynamicPrefix ? '<dynamic>' : mount.prefix,
+      }];
+      if (!effectivePrefixesByScope.has(mount.targetScope)) effectivePrefixesByScope.set(mount.targetScope, []);
+      effectivePrefixesByScope.get(mount.targetScope).push({ prefix: nextPrefix, isDynamic: nextDynamic, chain: nextChain });
+      propagate(mount.targetScope, nextPrefix, nextDynamic, nextChain, visiting);
     }
-
-    visiting.delete(filePath);
+    visiting.delete(parentScope);
   }
 
-  // Root mount callers = files that mount routers but are not themselves mounted by another file
   const mountedTargets = new Set();
-  for (const list of mountsByParent.values()) {
-    for (const m of list) {
-      if (isRouterEvidenceFile(m.targetFile)) {
-        mountedTargets.add(m.targetFile);
-      }
+  for (const mounts of mountsByParent.values()) {
+    for (const mount of mounts) {
+      if (isRouterEvidence(mount.targetScope)) mountedTargets.add(mount.targetScope);
     }
   }
-
-  for (const parentFile of mountsByParent.keys()) {
-    if (!mountedTargets.has(parentFile)) {
-      propagate(parentFile, '', false, [], new Set());
-    }
+  for (const parentScope of mountsByParent.keys()) {
+    if (!mountedTargets.has(parentScope)) propagate(parentScope, '', false, [], new Set());
   }
 
-  // Compose final deduplicated route list
   const dedupe = new Set();
   const resolvedRoutes = [];
-
   for (const pf of parsedFiles) {
     if (!pf?.ok) continue;
-    const localRoutes = localRoutesByFile.get(pf.relativePath) || [];
-    const mounts = effectivePrefixesByFile.get(pf.relativePath) || [];
-
-    for (const r of localRoutes) {
+    for (const route of extractRoutesFromParsedFile(pf)) {
+      const mounts = effectivePrefixesByScope.get(scopeKey(pf.relativePath, route.ownerFunction, route.objectName)) || [];
       if (mounts.length === 0) {
-        const key = `${r.relativePath}:${r.line}:${r.method}:${r.path || '<dynamic>'}`;
+        const key = `${route.relativePath}:${route.line}:${route.method}:${route.path || '<dynamic>'}`;
         if (dedupe.has(key)) continue;
         dedupe.add(key);
+        const isFactoryScoped = route.ownerFunction && route.ownerFunction !== '<module>';
         resolvedRoutes.push({
-          ...r,
-          localPath: r.path,
-          prefix: '',
-          fullPath: r.path,
+          ...route,
+          path: isFactoryScoped ? null : route.path,
+          localPath: route.path,
+          prefix: isFactoryScoped ? '<unmounted-factory>' : '',
+          fullPath: isFactoryScoped ? null : route.path,
           mountChain: [],
+          resolutionStatus: isFactoryScoped ? 'partial' : route.resolutionStatus,
         });
         continue;
       }
@@ -271,24 +307,20 @@ export function resolveMountedRoutes(
       for (const mount of mounts) {
         let fullPath = null;
         let resolutionStatus = 'unresolved';
-
-        if (r.path && !mount.isDynamic) {
-          fullPath = joinRoutePaths(mount.prefix, r.path);
+        if (route.path && !mount.isDynamic) {
+          fullPath = joinRoutePaths(mount.prefix, route.path);
           resolutionStatus = 'resolved';
-        } else if (r.path && mount.isDynamic) {
-          fullPath = r.path;
+        } else if (route.path && mount.isDynamic) {
           resolutionStatus = 'partial';
         }
-
-        const key = `${r.relativePath}:${r.line}:${r.method}:${fullPath || '<dynamic>'}:${mount.prefix}:${mount.isDynamic}`;
+        const key = `${route.relativePath}:${route.line}:${route.method}:${fullPath || '<dynamic>'}:${mount.prefix}:${mount.isDynamic}`;
         if (dedupe.has(key)) continue;
         dedupe.add(key);
-
         resolvedRoutes.push({
-          ...r,
-          localPath: r.path,
-          prefix: mount.isDynamic ? '<dynamic>' : mount.prefix,
+          ...route,
           path: fullPath,
+          localPath: route.path,
+          prefix: mount.isDynamic ? '<dynamic>' : mount.prefix,
           fullPath,
           mountChain: mount.chain,
           resolutionStatus,
@@ -296,6 +328,5 @@ export function resolveMountedRoutes(
       }
     }
   }
-
   return resolvedRoutes;
 }

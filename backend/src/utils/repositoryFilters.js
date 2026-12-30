@@ -158,6 +158,10 @@ export function isBinaryOrMediaFile(fileName) {
 
 export function classifySupportedFile(fileName) {
   const ext = path.extname(fileName).toLowerCase();
+  const baseName = path.basename(fileName).toLowerCase();
+  if (['poetry.lock', 'uv.lock', 'pipfile.lock'].includes(baseName)) {
+    return { extension: ext, language: 'manifest' };
+  }
   const language = SUPPORTED_EXTENSIONS.get(ext);
   if (ext === '.txt' && /^requirements(?:[\w.-]*)\.txt$/i.test(path.basename(fileName))) {
     return { extension: ext, language: 'manifest' };

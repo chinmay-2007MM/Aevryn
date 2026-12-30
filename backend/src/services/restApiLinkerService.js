@@ -3,7 +3,7 @@ import path from 'node:path';
 import { resolveMountedRoutes } from './routeAnalysisService.js';
 import { discoverPythonSourceRoots, resolvePythonImportTarget } from './pythonParserService.js';
 
-const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 const PYTHON_EXTENSIONS = new Set(['.py', '.pyi']);
 const JS_TS_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
 const MAX_OPENAPI_BYTES = 1024 * 1024;
@@ -118,10 +118,39 @@ function staticPropertyValue(raw, constants) {
 function requestConfigFromObject(text, constants) {
   const properties = objectProperties(text);
   if (!properties) return null;
+  const entries = splitTopLevel(String(text).trim().slice(1, -1));
+  const methodEntry = entries.find((entry) => /^method\s*(?::|$)/i.test(entry.trim()));
+  const methodExpression = methodEntry?.includes(':')
+    ? methodEntry.slice(methodEntry.indexOf(':') + 1).trim()
+    : methodEntry ? methodEntry.trim() : null;
+  const hasSpread = entries.some((entry) => entry.trim().startsWith('...'));
   const methodValue = staticPropertyValue(properties.get('method'), constants);
+  let methodResolutionStatus = 'default';
+  let method = 'GET';
+  if (methodEntry || hasSpread) {
+    if (!methodEntry && hasSpread) {
+      methodResolutionStatus = 'dynamic';
+      method = null;
+    } else if (methodValue && HTTP_METHODS.has(methodValue.toUpperCase())) {
+      methodResolutionStatus = 'resolved';
+      method = methodValue.toUpperCase();
+    } else if (methodValue) {
+      methodResolutionStatus = 'unsupported';
+      method = null;
+    } else {
+      methodResolutionStatus = 'dynamic';
+      method = null;
+    }
+  }
+  if (hasSpread && methodEntry && methodResolutionStatus === 'resolved') {
+    methodResolutionStatus = 'dynamic';
+    method = null;
+  }
   const url = staticPropertyValue(properties.get('url'), constants);
   return {
-    method: methodValue && HTTP_METHODS.has(methodValue.toUpperCase()) ? methodValue.toUpperCase() : null,
+    method,
+    methodResolutionStatus,
+    methodExpression,
     url,
     urlExpression: properties.get('url') || null,
   };
@@ -155,7 +184,9 @@ function staticRequestConfigs(content, constants) {
     const endIndex = findObjectLiteralEnd(content, openIndex);
     if (endIndex < 0) continue;
     const config = requestConfigFromObject(content.slice(openIndex, endIndex), constants);
-    if (config?.url) configs.set(match[1], config);
+    if (config && (config.url || config.methodResolutionStatus !== 'default')) {
+      configs.set(match[1], config);
+    }
     declarationRe.lastIndex = endIndex;
   }
   const aliasRe = /^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)[ \t]*;?\s*$/gm;
@@ -169,7 +200,13 @@ function staticRequestConfigs(content, constants) {
 function readRequestConfig(text, constants, configs = new Map()) {
   const value = String(text || '').trim();
   if (/^[A-Za-z_$][\w$]*$/.test(value) && configs.has(value)) return configs.get(value);
-  return requestConfigFromObject(value, constants) || { method: null, url: null, urlExpression: null };
+  if (/^[A-Za-z_$][\w$]*$/.test(value)) {
+    return { method: null, methodResolutionStatus: 'dynamic', methodExpression: value, url: null, urlExpression: null };
+  }
+  return requestConfigFromObject(value, constants) || {
+    method: 'GET', methodResolutionStatus: 'default', methodExpression: null,
+    url: null, urlExpression: null,
+  };
 }
 
 function resolveTemplate(text, constants) {
@@ -290,7 +327,7 @@ function baseConfigForClient(clientName, pf, configs, discoveredFileSet) {
 }
 
 /** Extracts static browser-side REST calls from the existing ts-morph call records. */
-export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map()) {
+function extractApiCallCandidates(parsedFiles, sourceContents = new Map()) {
   const calls = [];
   const discoveredFileSet = new Set((parsedFiles || []).map((pf) => pf.relativePath));
   const clientBaseConfigs = collectClientBaseConfigs(parsedFiles, sourceContents, discoveredFileSet);
@@ -305,6 +342,8 @@ export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map())
       if (calls.length >= MAX_FRONTEND_API_CALLS) break;
       const args = call.rawArgs || [];
       let method = null;
+      let methodResolutionStatus = 'resolved';
+      let methodExpression = null;
       let rawUrl = null;
       let client = null;
       let baseUrl = null;
@@ -316,17 +355,22 @@ export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map())
         client = 'fetch';
         rawUrl = literalArg(args[0]) ?? args[0]?.text;
         const config = readRequestConfig(args[1]?.text || '', constants, requestConfigs);
-        method = config.method || 'GET';
+        method = config.method;
+        methodResolutionStatus = config.methodResolutionStatus || 'default';
+        methodExpression = config.methodExpression || null;
       } else if (!objectName && methodName === 'axios' && args.length) {
         client = 'axios';
         const config = readRequestConfig(args[0]?.text || '', constants, requestConfigs);
         method = config.method;
+        methodResolutionStatus = config.methodResolutionStatus || 'dynamic';
+        methodExpression = config.methodExpression || null;
         rawUrl = config.url;
         urlExpression = config.urlExpression;
       } else if (objectName && HTTP_METHODS.has(methodName.toUpperCase()) &&
-          /(axios|api|client|http|request|service)/i.test(objectName) && args.length) {
+          isApiClientObjectName(objectName) && args.length) {
         client = objectName;
         method = methodName.toUpperCase();
+        methodResolutionStatus = 'resolved';
         const literal = literalArg(args[0]);
         if (literal !== null) {
           rawUrl = literal;
@@ -338,16 +382,23 @@ export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map())
         baseUrlConfig = baseConfigForClient(objectName, pf, clientBaseConfigs, discoveredFileSet);
         baseUrl = baseUrlConfig?.value ?? null;
       } else if (objectName && methodName === 'request' &&
-          /(axios|api|client|http|request|service)/i.test(objectName) && args.length) {
+          isApiClientObjectName(objectName) && args.length) {
         client = objectName;
         const config = readRequestConfig(args[0]?.text || '', constants, requestConfigs);
         method = config.method;
+        methodResolutionStatus = config.methodResolutionStatus || 'dynamic';
+        methodExpression = config.methodExpression || null;
         rawUrl = config.url;
         urlExpression = config.urlExpression;
         baseUrlConfig = baseConfigForClient(objectName, pf, clientBaseConfigs, discoveredFileSet);
         baseUrl = baseUrlConfig?.value ?? null;
       }
-      if (!method || !HTTP_METHODS.has(method)) continue;
+      if (!rawUrl && !urlExpression) continue;
+      if (method && !HTTP_METHODS.has(method)) {
+        method = null;
+        methodResolutionStatus = 'unsupported';
+      }
+      if (!method && !['dynamic', 'unsupported'].includes(methodResolutionStatus)) continue;
 
       if (rawUrl === null && urlExpression) rawUrl = urlExpression;
       const baseHasStaticValue = baseUrlConfig && !baseUrlConfig.dynamic;
@@ -357,8 +408,10 @@ export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map())
         resolved.baseUrlDynamic = true;
       }
       calls.push({
-        id: `api-call:${pf.relativePath}:${call.line}:${method}`,
+        id: `api-call:${pf.relativePath}:${call.line}:${method || 'dynamic'}`,
         method,
+        methodResolutionStatus,
+        methodExpression,
         endpoint: resolved.endpoint,
         rawUrl: typeof rawUrl === 'string' ? rawUrl.slice(0, 500) : null,
         sourcePath: pf.relativePath,
@@ -370,14 +423,116 @@ export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map())
         baseUrlExpression: baseUrlConfig?.expression || null,
         baseUrlEvidence: baseUrlConfig?.evidence || [],
         urlExpression,
-        resolutionStatus: resolved.dynamic ? 'dynamic' : resolved.originUnverified ? 'partial' : 'resolved',
+        resolutionStatus: resolved.dynamic || ['dynamic', 'unsupported'].includes(methodResolutionStatus)
+          ? 'dynamic'
+          : resolved.originUnverified ? 'partial' : 'resolved',
         originUnverified: Boolean(resolved.originUnverified),
         provenance: urlExpression ? `static_${client}_request_config` : `static_${client}_call`,
-        requestConfig: method === 'GET' ? null : { method },
+        requestConfig: method === 'GET' ? null : method ? { method } : { method: methodExpression || '<dynamic>' },
       });
     }
   }
   return calls;
+}
+
+const FRONTEND_FRAMEWORK = /(?:react|next(?:\.js)?|vue|angular|svelte|solid|preact|astro)/i;
+const BACKEND_FRAMEWORK = /(?:express|fastify|koa|nestjs|hapi|django|fastapi|flask|starlette)/i;
+
+function isApiClientObjectName(name) {
+  const tokens = String(name || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  return tokens.includes('axios') || tokens.includes('http') || tokens.includes('client') ||
+    tokens.includes('request') || (tokens[0] === 'api' && tokens.length <= 2);
+}
+
+function isTestSourcePath(relativePath) {
+  const normalized = String(relativePath || '').replace(/\\/g, '/');
+  return /(^|\/)(__tests__|tests?|fixtures?)(\/|$)/i.test(normalized) || /\.(?:test|spec)\.[^.]+$/i.test(normalized);
+}
+
+function packageExecutionContext(relativePath, profile) {
+  const applications = [...(profile?.applications || []), ...(profile?.packages || [])]
+    .map((item) => ({
+      root: String(item.path || path.posix.dirname(item.manifestPath || '')).replace(/\\/g, '/').replace(/^\.\/$/, ''),
+      frameworks: item.frameworks || [],
+    }))
+    .filter((item) => item.root !== '.' || item.frameworks.length > 0)
+    .filter((item) => item.root === '' || relativePath === item.root || relativePath.startsWith(`${item.root}/`))
+    .sort((a, b) => b.root.length - a.root.length);
+  const nearest = applications[0];
+  if (!nearest) return null;
+  const client = nearest.frameworks.some((name) => FRONTEND_FRAMEWORK.test(name));
+  const server = nearest.frameworks.some((name) => BACKEND_FRAMEWORK.test(name));
+  if (client === server) return null;
+  return client ? 'frontend' : 'backend';
+}
+
+function sourceExecutionContext(parsedFile, sourceContent, relativePath, profile) {
+  const packageContext = packageExecutionContext(relativePath, profile);
+  const imports = (parsedFile.imports || []).map((item) => String(item.source || '').toLowerCase());
+  const clientImport = imports.some((specifier) => /^(react|react-dom|next|vue|@angular\/|svelte|solid-js|preact|astro)(\/|$)/.test(specifier));
+  const serverImport = imports.some((specifier) => /^(express|fastify|koa|@nestjs\/|hapi|django|fastapi|flask|starlette)(\/|$)/.test(specifier));
+  const hasRouterDeclaration = (parsedFile.routerVariables || []).length > 0;
+  const hasRouteRegistration = (parsedFile.calls || []).some((call) =>
+    call.objectName && /(?:app|router|route|server)$/i.test(call.objectName) &&
+    /^(?:get|post|put|patch|delete|options|head|all)$/i.test(call.methodName || '')
+  );
+  const source = String(sourceContent || '');
+  const browserGlobal = /\b(?:window|document|navigator|localStorage|sessionStorage)\b/.test(source);
+  const serverGlobal = /\b(?:process\.env|import\s+[^;]*\s+from\s+['"]node:|require\s*\(\s*['"]node:)/.test(source);
+
+  // Source-level framework evidence outranks package/path hints. Package evidence
+  // is attached to the nearest manifest-derived application, not inferred from a
+  // directory name by itself.
+  const sourceClient = clientImport || browserGlobal;
+  const sourceServer = serverImport || hasRouterDeclaration || hasRouteRegistration || serverGlobal;
+  if (sourceClient !== sourceServer) return sourceClient ? 'frontend' : 'backend';
+  if (sourceClient && sourceServer) return packageContext;
+  if (packageContext) return packageContext;
+
+  // Legacy repositories may not have manifests. A browser/client call in a
+  // conventional web source location is accepted only together with the call
+  // evidence itself; test directories were excluded before reaching this step.
+  const hasRecognizedHttpCall = (parsedFile.calls || []).some((call) => {
+    const method = String(call.methodName || '').toLowerCase();
+    return method === 'fetch' || method === 'axios' ||
+      (HTTP_METHODS.has(method.toUpperCase()) && isApiClientObjectName(call.objectName));
+  });
+  const webLocation = /(^|\/)(?:frontend|web|client|ui|apps\/web)(\/|$)/i.test(relativePath);
+  return hasRecognizedHttpCall && webLocation ? 'frontend' : null;
+}
+
+function partitionApiCalls(parsedFiles, sourceContents, profile = null) {
+  const parsedByPath = new Map((parsedFiles || []).map((item) => [item.relativePath, item]));
+  const frontendCalls = [];
+  const backendCalls = [];
+  const excludedCalls = [];
+  const unclassifiedCalls = [];
+  for (const call of extractApiCallCandidates(parsedFiles, sourceContents)) {
+    const parsedFile = parsedByPath.get(call.sourcePath);
+    if (isTestSourcePath(call.sourcePath)) {
+      excludedCalls.push({ ...call, classification: 'excluded', reason: 'test_file' });
+      continue;
+    }
+    const context = sourceExecutionContext(
+      parsedFile,
+      sourceContents.get(call.sourcePath),
+      call.sourcePath,
+      profile
+    );
+    if (context === 'frontend') frontendCalls.push({ ...call, executionContext: 'frontend' });
+    else if (context === 'backend') backendCalls.push({ ...call, executionContext: 'backend' });
+    else unclassifiedCalls.push({ ...call, classification: 'unclassified', reason: 'execution_context_not_established' });
+  }
+  return { calls: frontendCalls, backendCalls, excludedCalls, unclassifiedCalls };
+}
+
+/** Extracts only calls with static evidence of a frontend execution context. */
+export function extractFrontendApiCalls(parsedFiles, sourceContents = new Map(), profile = null) {
+  return partitionApiCalls(parsedFiles, sourceContents, profile).calls;
 }
 
 function lineAt(content, offset) { return content.slice(0, offset).split('\n').length; }
@@ -618,7 +773,7 @@ function extractFastApiRoutes(parsedFiles, contents, discoveredFileSet, sourceRo
       });
       routerRe.lastIndex = closeIndex + 1;
     }
-    const decoratorRe = /^[ \t]*@([A-Za-z_]\w*)\.(get|post|put|patch|delete)\s*\(/gm;
+    const decoratorRe = /^[ \t]*@([A-Za-z_]\w*)\.(get|post|put|patch|delete|head|options)\s*\(/gm;
     while ((m = decoratorRe.exec(content)) !== null) {
       if (!fastApiObjects.has(m[1])) continue;
       const openIndex = content.indexOf('(', m.index);
@@ -863,8 +1018,9 @@ export const REST_BACKEND_ROUTE_ADAPTERS = [
 ];
 
 /** Build conservative REST links from static client calls and extracted backend routes. */
-export async function buildRestApiLinks({ parsedFiles = [], rootDir, discoveredFileSet = new Set(), resolutionContext = null, sourceContents = new Map(), routeAdapters = REST_BACKEND_ROUTE_ADAPTERS } = {}) {
-  const calls = extractFrontendApiCalls(parsedFiles, sourceContents);
+export async function buildRestApiLinks({ parsedFiles = [], rootDir, discoveredFileSet = new Set(), resolutionContext = null, sourceContents = new Map(), profile = null, routeAdapters = REST_BACKEND_ROUTE_ADAPTERS } = {}) {
+  const callPartition = partitionApiCalls(parsedFiles, sourceContents, profile);
+  const { calls } = callPartition;
   const adapterContext = { parsedFiles, sourceContents, discoveredFileSet, resolutionContext };
   const routes = routeAdapters.flatMap((adapter) => adapter.extract(adapterContext));
 
@@ -905,7 +1061,10 @@ export async function buildRestApiLinks({ parsedFiles = [], rootDir, discoveredF
   const unresolved = [];
   for (const call of calls) {
     if (call.resolutionStatus === 'dynamic' || !call.endpoint) {
-      unresolved.push({ ...call, resolutionStatus: 'unresolved', reason: 'Frontend endpoint is dynamic or incomplete.' });
+      const reason = ['dynamic', 'unsupported'].includes(call.methodResolutionStatus)
+        ? 'Frontend HTTP method is dynamic or unsupported.'
+        : 'Frontend endpoint is dynamic or incomplete.';
+      unresolved.push({ ...call, resolutionStatus: 'unresolved', reason });
       continue;
     }
     const endpointKey = normalizeRestPath(call.endpoint);
@@ -987,8 +1146,14 @@ export async function buildRestApiLinks({ parsedFiles = [], rootDir, discoveredF
     unresolved,
     routes,
     calls,
+    backendCalls: callPartition.backendCalls,
+    excludedCalls: callPartition.excludedCalls,
+    unclassifiedCalls: callPartition.unclassifiedCalls,
     capabilities: {
       frontendCalls: calls.length,
+      backendCalls: callPartition.backendCalls.length,
+      excludedCalls: callPartition.excludedCalls.length,
+      unclassifiedCalls: callPartition.unclassifiedCalls.length,
       frontendCallsTruncated: calls.length >= MAX_FRONTEND_API_CALLS,
       backendRoutes: routes.length,
       openApiOperations: openApi.length,

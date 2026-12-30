@@ -286,6 +286,33 @@ function parseRequirements(content) {
   return dependencies;
 }
 
+function parsePythonLockfileDependencies(filePath, content) {
+  const baseName = path.posix.basename(filePath).toLowerCase();
+  const names = new Set();
+  if (baseName === 'pipfile.lock') {
+    try {
+      const parsed = JSON.parse(content);
+      for (const section of ['default', 'develop']) {
+        for (const name of Object.keys(parsed?.[section] || {})) names.add(name);
+      }
+    } catch {
+      return [];
+    }
+  } else {
+    const blocks = String(content || '').split(/^\[\[package\]\]\s*$/m).slice(1);
+    for (const block of blocks) {
+      const match = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(block);
+      if (match) names.add(match[1]);
+    }
+  }
+  return Array.from(names).map((name) => ({
+    name: String(name).toLowerCase().replace(/_/g, '-'),
+    manifestPath: filePath,
+    source: 'python_lockfile',
+    scope: 'locked',
+  }));
+}
+
 const FRAMEWORK_SOURCE_EVIDENCE = [
   { name: 'FastAPI', package: 'fastapi', patterns: [/\bfrom\s+fastapi\s+import\b/, /\bFastAPI\s*\(/] },
   { name: 'Django', package: 'django', patterns: [/\bfrom\s+django\b/, /\bDJANGO_SETTINGS_MODULE\b/] },
@@ -368,6 +395,16 @@ function parsePyprojectToml(content) {
   const projectSec = sections.project || {};
   const poetrySec = sections['tool.poetry'] || {};
   const depNames = new Set();
+  const pythonSourceRoots = new Set();
+
+  for (const sourceRoot of extractStringArray(sections['tool.setuptools.packages.find']?.where)) {
+    pythonSourceRoots.add(sourceRoot);
+  }
+  const packageDir = sections['tool.setuptools']?.['package-dir'];
+  if (typeof packageDir === 'string') {
+    const packageDirValue = /["']\s*=\s*["']([^"']+)["']/.exec(packageDir)?.[1];
+    if (packageDirValue) pythonSourceRoots.add(packageDirValue);
+  }
 
   for (const spec of extractStringArray(projectSec.dependencies)) {
     const n = normalizeDepName(spec);
@@ -432,6 +469,8 @@ function parsePyprojectToml(content) {
     name: stripQuotes(projectSec.name) || stripQuotes(poetrySec.name) || null,
     version: stripQuotes(projectSec.version) || stripQuotes(poetrySec.version) || null,
     description: stripQuotes(projectSec.description) || stripQuotes(poetrySec.description) || null,
+    requiresPython: stripQuotes(projectSec['requires-python']) || stripQuotes(poetrySec.python) || null,
+    sourceRoots: Array.from(pythonSourceRoots),
     frameworks,
     tooling,
     dependencies,
@@ -812,6 +851,7 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
   const frameworksMap = new Map();
   const toolingMap = new Map();
   const allDependencies = [];
+  const pythonDependencyDeclarations = [];
   const scripts = [];
 
   for (const m of manifests) {
@@ -874,6 +914,12 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
       }
       for (const tl of parsed.tooling) toolingMap.set(tl.name, tl);
       for (const dep of parsed.dependencies) {
+        pythonDependencyDeclarations.push({
+          name: dep.name,
+          manifestPath: relPath,
+          source: 'pyproject.toml',
+          scope: dep.scope || 'declared',
+        });
         if (allDependencies.length < MAX_DEPENDENCIES_SUMMARY) {
           allDependencies.push(dep);
         }
@@ -903,6 +949,12 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
       continue;
     }
     for (const dependency of parseRequirements(read.content)) {
+      pythonDependencyDeclarations.push({
+        name: dependency,
+        manifestPath: relPath,
+        source: 'requirements',
+        scope: 'declared',
+      });
       const match = PYTHON_DEPENDENCY_CLASSIFIERS.find((item) => item.name === dependency);
       if (match?.category === 'framework') {
         mergeFrameworkEvidence(frameworksMap, { name: match.label, package: dependency, scope: 'runtime' }, {
@@ -910,6 +962,19 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
         });
       }
     }
+  }
+
+  const pythonLockPaths = discoveredFiles
+    .map((file) => file.relativePath)
+    .filter((relPath) => ['poetry.lock', 'uv.lock', 'pipfile.lock'].includes(path.posix.basename(relPath).toLowerCase()))
+    .slice(0, 10);
+  for (const relPath of pythonLockPaths) {
+    const read = await readSafeText(rootDir, relPath, MAX_MANIFEST_BYTES);
+    if (!read.ok) {
+      warnings.push(`Skipped ${relPath}: ${read.reason}`);
+      continue;
+    }
+    pythonDependencyDeclarations.push(...parsePythonLockfileDependencies(relPath, read.content));
   }
 
   // Source and framework configuration are independent evidence channels.
@@ -1107,12 +1172,65 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
     }
   }
 
-  // 7. Entry-point detection
+  // 7. Entry-point detection (JS/TS manifests, scripts, conventions, plus Python framework entry points)
   const entryPoints = detectEntryPoints({
     manifests,
     discoveredFilesSet,
     scripts,
   });
+
+  // Detect Python ASGI/WSGI/CLI entry points generically from parsed source content
+  // (e.g., FastAPI()/Flask()/Django WSGI/ASGI apps) without hardcoding repository paths.
+  if (rootDir) {
+    const pyEntryCandidates = discoveredFiles
+      .map((f) => f.relativePath)
+      .filter((relPath) => {
+        if (isExcludedPath(relPath)) return false;
+        if (!/\.py$/i.test(relPath)) return false;
+        const base = path.posix.basename(relPath).toLowerCase();
+        const depth = relPath.split('/').length;
+        if (depth > 4) return false;
+        if (/(^|\/)(tests?|__tests__|migrations?|alembic|fixtures?)(\/|$)/i.test(relPath)) return false;
+        return /^(main|app|wsgi|asgi|server|manage|cli)\.py$/i.test(base);
+      })
+      .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+
+    for (const relPath of pyEntryCandidates.slice(0, 12)) {
+      if (entryPoints.some((e) => e.path === relPath)) continue;
+      const read = await readSafeText(rootDir, relPath, 64 * 1024);
+      if (!read.ok) continue;
+      const content = read.content;
+      if (/\b(?:FastAPI)\s*\(/.test(content) && /\bapp\s*(?::[^=]+)?=\s*FastAPI\s*\(/.test(content)) {
+        entryPoints.push({
+          path: relPath,
+          confidence: 'inferred',
+          exists: true,
+          reason: 'Instantiates FastAPI application (`app = FastAPI(...)`)',
+        });
+      } else if (/\bFlask\s*\(/.test(content) && /\bapp\s*(?::[^=]+)?=\s*Flask\s*\(/.test(content)) {
+        entryPoints.push({
+          path: relPath,
+          confidence: 'inferred',
+          exists: true,
+          reason: 'Instantiates Flask application (`app = Flask(...)`)',
+        });
+      } else if (/\bget_(?:wsgi|asgi)_application\s*\(/.test(content)) {
+        entryPoints.push({
+          path: relPath,
+          confidence: 'inferred',
+          exists: true,
+          reason: 'Defines Django WSGI/ASGI application entry point',
+        });
+      } else if (/\bif\s+__name__\s*==\s*['"]__main__['"]\s*:/.test(content)) {
+        entryPoints.push({
+          path: relPath,
+          confidence: 'convention',
+          exists: true,
+          reason: 'Python executable module (`if __name__ == "__main__"`)',
+        });
+      }
+    }
+  }
 
   const primaryPyManifest =
     pythonManifests.find((m) => m.path === 'pyproject.toml') || pythonManifests[0] || null;
@@ -1167,6 +1285,7 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
     tooling: Array.from(toolingMap.values()),
     packageManagers,
     dependencies: allDependencies,
+    pythonDependencyDeclarations,
     scripts,
     entryPoints,
     applications,
@@ -1185,6 +1304,8 @@ export async function buildRepositoryProfile(session, analysisContext = {}) {
       name: m.name,
       version: m.version,
       description: m.description,
+      requiresPython: m.requiresPython,
+      sourceRoots: m.sourceRoots || [],
       frameworks: m.frameworks.map((f) => f.name),
     })),
     warnings,

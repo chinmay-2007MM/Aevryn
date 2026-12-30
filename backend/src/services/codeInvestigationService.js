@@ -368,6 +368,17 @@ export function calibrateInvestigationConfidenceWithReason({
     rule = fullCoverage
       ? 'observed_fact_with_execution_path'
       : 'observed_fact_incomplete_coverage';
+  } else if (
+    hasOnlySpeculativeCauses &&
+    !hasStackFrame &&
+    hasExplicitError !== true &&
+    potentialCauses.every((c) => c.kind === 'missing_evidence')
+  ) {
+    // No defect/symptom was established — an incidental line citation must not turn a
+    // missing-evidence report into MEDIUM diagnostic confidence.
+    maxAllowed = 'low';
+    evidenceConfidence = diagnosticEvidenceCount >= 1 ? 'medium' : 'low';
+    rule = 'missing_evidence_only';
   } else if (hasStackFrame || diagnosticEvidenceCount >= 1) {
     maxAllowed = 'medium';
     evidenceConfidence = diagnosticEvidenceCount >= 1 ? 'medium' : 'low';
@@ -645,21 +656,34 @@ function reconstructExecutionPaths(context, options = {}) {
     splitWords(rawQuery).filter((t) => t.length >= 3 && !PATH_STOP_TOKENS.has(t))
   );
 
-  // Index 1-hop outgoing IMPORTS / CALLS edges by source file path
+  // Index 1-hop outgoing IMPORTS / CALLS edges by source file path (preserving exact target symbol when present)
+  const matchedNodeById = new Map(
+    (Array.isArray(context?.matchedNodes) ? context.matchedNodes : []).map((n) => [n.id, n])
+  );
   const outgoingByFile = new Map();
   for (const edge of matchedEdges) {
     if (edge.type !== 'IMPORTS' && edge.type !== 'CALLS') continue;
     const srcFile = String(edge.source || '').startsWith('file:')
       ? edge.source.slice(5)
-      : null;
+      : matchedNodeById.get(edge.source)?.relativePath || null;
+    const targetNode = matchedNodeById.get(edge.target) || null;
     const tgtFile = String(edge.target || '').startsWith('file:')
       ? edge.target.slice(5)
-      : null;
+      : targetNode?.relativePath || null;
     if (!srcFile || !tgtFile || srcFile === tgtFile) continue;
+    const exactSymbol =
+      edge.type === 'CALLS' &&
+      targetNode &&
+      ['function', 'class', 'component'].includes(targetNode.type) &&
+      targetNode.label
+        ? targetNode.label
+        : null;
     if (!outgoingByFile.has(srcFile)) outgoingByFile.set(srcFile, []);
     outgoingByFile.get(srcFile).push({
       type: edge.type,
       targetPath: tgtFile,
+      symbol: exactSymbol,
+      line: edge.targetLine || null,
       evidence: edge.evidence || edge.resolutionEvidence || edge.label || edge.type,
       resolutionStatus: edge.type === 'IMPORTS' ? 'resolved' : 'inferred',
     });
@@ -773,6 +797,96 @@ function reconstructExecutionPaths(context, options = {}) {
       ],
       missingLinks: [uop.reason || 'No matching backend handler found statically.'],
     });
+  }
+
+  // 3. Genuine REST API links (e.g. generated SDK call -> FastAPI/Express endpoint)
+  // Strictly prioritize exact HTTP method + normalized path when supplied; never dump unrelated
+  // sibling endpoints from the same file or prefix.
+  const normalizeRoutePath = (p) => {
+    const clean = String(p || '').trim().toLowerCase().replace(/\/+$/, '');
+    return clean || '/';
+  };
+  const requestedMethod = String(
+    options.method || options.relevantRoute?.method || options.relevantRoute?.metadata?.method || ''
+  ).trim().toUpperCase();
+  const requestedPathRaw =
+    options.endpoint || options.relevantRoute?.path || options.relevantRoute?.metadata?.path || '';
+  const requestedPath = requestedPathRaw ? normalizeRoutePath(requestedPathRaw) : '';
+  const hasExplicitRoute = Boolean(requestedPath);
+
+  const restLinks = Array.isArray(context?.restApiLinks) ? context.restApiLinks : [];
+  if (restLinks.length > 0 && paths.length < MAX_EXECUTION_PATHS) {
+    const exactMatches = hasExplicitRoute
+      ? restLinks.filter((link) => {
+          if (!link || !link.sourcePath || !link.targetPath || !link.endpoint) return false;
+          const linkPath = normalizeRoutePath(link.endpoint);
+          const linkMethod = String(link.method || '').trim().toUpperCase();
+          const methodOk = !requestedMethod || linkMethod === requestedMethod;
+          return methodOk && linkPath === requestedPath;
+        })
+      : [];
+
+    const relevantRestLinks = exactMatches.length > 0
+      ? exactMatches.slice(0, MAX_EXECUTION_PATHS - paths.length)
+      : hasExplicitRoute
+        ? []
+        : restLinks
+            .filter((link) => link && link.sourcePath && link.targetPath && link.endpoint)
+            .filter((link) => {
+              const endpointHay = `${link.method || ''} ${link.endpoint || ''} ${link.targetHandler || ''}`.toLowerCase();
+              let hits = 0;
+              for (const tok of queryTokens) {
+                if (endpointHay.includes(tok)) hits += 1;
+              }
+              return hits >= 1 && (routeFile === null || link.targetPath === routeFile);
+            })
+            .slice(0, MAX_EXECUTION_PATHS - paths.length);
+
+    for (const link of relevantRestLinks) {
+      if (paths.length >= MAX_EXECUTION_PATHS) break;
+      const steps = [
+        {
+          stage: 'frontend_api_call',
+          filePath: link.sourcePath,
+          line: link.sourceLine || null,
+          symbol: `${link.method || 'HTTP'} ${link.endpoint}`,
+          provenance: link.provenance || 'rest_api_link',
+          resolutionStatus: link.resolutionStatus || 'inferred',
+        },
+        {
+          stage: 'backend_route_handler',
+          filePath: link.targetPath,
+          line: link.targetLine || null,
+          symbol: link.targetHandler || `${link.method || 'HTTP'} ${link.endpoint}`,
+          provenance: link.provenance || 'rest_api_link',
+          resolutionStatus: link.resolutionStatus || 'inferred',
+        },
+      ];
+      // Prefer exact CALLS edges with symbols over generic file-level IMPORTS
+      const downstream = [...(outgoingByFile.get(link.targetPath) || [])]
+        .sort((a, b) => (a.symbol ? 0 : 1) - (b.symbol ? 0 : 1))
+        .slice(0, 2);
+      for (const d of downstream) {
+        steps.push({
+          stage: 'downstream_dependency',
+          filePath: d.targetPath,
+          line: d.line || null,
+          symbol: d.symbol || null,
+          relationship: d.type,
+          provenance: d.evidence,
+          resolutionStatus: d.resolutionStatus,
+        });
+      }
+      paths.push({
+        pathId: `rest-${paths.length + 1}`,
+        kind: 'rest_api',
+        provenance: link.provenance || 'rest_api_link',
+        resolutionStatus: link.resolutionStatus || 'inferred',
+        inclusionReason: exactMatches.length > 0 ? 'exact_method_path_match' : 'endpoint_token_match',
+        steps,
+        missingLinks: [],
+      });
+    }
   }
 
   return paths;
@@ -1032,6 +1146,8 @@ export async function investigateRepositoryBug(session, input = {}, deps = {}) {
     query: combinedQuery,
     matchedFrames,
     relevantRoute,
+    endpoint,
+    method,
   });
 
   const hasEvidence =

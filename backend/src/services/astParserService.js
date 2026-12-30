@@ -35,6 +35,47 @@ function getEnclosingSymbolName(node) {
   return '<module>';
 }
 
+function getEnclosingCallScope(node) {
+  let current = node.getParent();
+  while (current) {
+    const kindName = current.getKindName();
+    if (kindName === 'FunctionDeclaration') {
+      return {
+        kind: 'function',
+        name: current.getName() || '<anonymous>',
+        startLine: current.getStartLineNumber(),
+        endLine: current.getEndLineNumber(),
+      };
+    }
+    if (kindName === 'MethodDeclaration' || kindName === 'Constructor') {
+      const cls = current.getFirstAncestorByKind(SyntaxKind.ClassDeclaration);
+      return {
+        kind: 'method',
+        name: kindName === 'Constructor' ? 'constructor' : current.getName(),
+        ownerName: cls?.getName() || null,
+        ownerStartLine: cls?.getStartLineNumber() || null,
+        ownerEndLine: cls?.getEndLineNumber() || null,
+        startLine: current.getStartLineNumber(),
+        endLine: current.getEndLineNumber(),
+      };
+    }
+    if (kindName === 'ArrowFunction' || kindName === 'FunctionExpression') {
+      const parent = current.getParent();
+      if (parent?.getKindName() === 'VariableDeclaration') {
+        return {
+          kind: 'function',
+          name: parent.getName(),
+          startLine: parent.getStartLineNumber(),
+          endLine: parent.getEndLineNumber(),
+        };
+      }
+      // Anonymous callbacks have no graph symbol; use their nearest named caller.
+    }
+    current = current.getParent();
+  }
+  return { kind: 'module', name: '<module>', startLine: 1, endLine: null };
+}
+
 function hasJsxReturnOrBody(fnNode) {
   return (
     fnNode.getDescendantsOfKind(SyntaxKind.JsxElement).length > 0 ||
@@ -66,6 +107,11 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
   const jsxUsages = [];
   const eventHandlers = [];
   const calls = [];
+  const defaultExportBindings = [];
+  const constructedBindings = [];
+  const assignedCallBindings = [];
+  const declaredBindings = [];
+  let defaultExportLocalName = null;
   const seenComponentNames = new Set();
 
   // 1. ES Module Imports
@@ -77,30 +123,71 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
       namedImportBindings: imp.getNamedImports().map((n) => ({
         importedName: n.getName(),
         localName: n.getAliasNode()?.getText() || n.getName(),
+        isTypeOnly: imp.isTypeOnly() || n.isTypeOnly(),
       })),
       namespaceImport: imp.getNamespaceImport()?.getText() || null,
       line: imp.getStartLineNumber(),
       kind: 'esm',
+      isTypeOnly: imp.isTypeOnly(),
     });
   }
 
   // 2. Exports
   for (const expAssign of sourceFile.getExportAssignments()) {
+    const expression = expAssign.getExpression();
     exportsList.push({
       kind: 'default',
-      name: expAssign.getExpression().getText().slice(0, 80),
+      name: expression.getText().slice(0, 80),
       line: expAssign.getStartLineNumber(),
     });
+    if (expression.getKind() === SyntaxKind.Identifier) {
+      defaultExportLocalName = expression.getText();
+    }
+    const defaultObject = expression.getKind() === SyntaxKind.ObjectLiteralExpression
+      ? expression
+      : expression.getKind() === SyntaxKind.Identifier
+        ? sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration)
+          .find((declaration) => declaration.getName() === expression.getText())
+          ?.getInitializer()
+        : null;
+    if (defaultObject?.getKind() === SyntaxKind.ObjectLiteralExpression) {
+      for (const property of defaultObject.getProperties()) {
+        if (property.getKind() === SyntaxKind.ShorthandPropertyAssignment) {
+          defaultExportBindings.push({
+            exportedName: property.getName(),
+            localName: property.getName(),
+            line: property.getStartLineNumber(),
+          });
+        } else if (property.getKind() === SyntaxKind.PropertyAssignment) {
+          const initializer = property.getInitializer();
+          if (initializer?.getKind() === SyntaxKind.Identifier) {
+            defaultExportBindings.push({
+              exportedName: property.getName(),
+              localName: initializer.getText(),
+              line: property.getStartLineNumber(),
+            });
+          }
+        }
+      }
+    }
   }
 
   for (const expDecl of sourceFile.getExportDeclarations()) {
     const moduleSpecifier = expDecl.getModuleSpecifierValue() || null;
     const named = expDecl.getNamedExports().map((n) => n.getName());
+    const namespaceExportName = expDecl.getNamespaceExport()?.getName() || null;
     exportsList.push({
       kind: moduleSpecifier ? 'reexport' : 'named',
       moduleSpecifier,
       namedExports: named,
-      isNamespaceReexport: expDecl.isNamespaceExport(),
+      namedExportBindings: expDecl.getNamedExports().map((item) => ({
+        localName: item.getName(),
+        exportedName: item.getAliasNode()?.getText() || item.getName(),
+      })),
+      isNamespaceReexport: Boolean(namespaceExportName),
+      namespaceExportName,
+      isStarReexport: Boolean(moduleSpecifier && named.length === 0 && !namespaceExportName),
+      isTypeOnly: expDecl.isTypeOnly(),
       line: expDecl.getStartLineNumber(),
     });
   }
@@ -117,6 +204,9 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
       kind: 'declaration',
       isAsync: fn.isAsync(),
       isExported,
+      isDefaultExport: fn.isDefaultExport(),
+      scopeName: getEnclosingSymbolName(fn),
+      hasBody: Boolean(fn.getBody()),
       params: fn.getParameters().map((p) => p.getName()),
       startLine,
       endLine,
@@ -143,8 +233,32 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
     const stmtExported =
       varStmt && varStmt.getParent() === sourceFile ? varStmt.isExported() : false;
     const init = decl.getInitializer();
+    declaredBindings.push({
+      variableName: decl.getName(),
+      line: decl.getStartLineNumber(),
+      scope: getEnclosingCallScope(decl),
+    });
     if (!init) continue;
     const initKind = init.getKind();
+    if (initKind === SyntaxKind.NewExpression) {
+      constructedBindings.push({
+        variableName: decl.getName(),
+        constructorName: init.getExpression().getText(),
+        line: decl.getStartLineNumber(),
+        scope: getEnclosingCallScope(decl),
+      });
+    } else if (initKind === SyntaxKind.CallExpression) {
+      const expression = init.getExpression();
+      const isPropertyCall = expression.getKind() === SyntaxKind.PropertyAccessExpression;
+      assignedCallBindings.push({
+        variableName: decl.getName(),
+        callee: expression.getText(),
+        objectName: isPropertyCall ? expression.getExpression().getText() : null,
+        methodName: isPropertyCall ? expression.getName() : expression.getText(),
+        line: decl.getStartLineNumber(),
+        scope: getEnclosingCallScope(decl),
+      });
+    }
     if (
       initKind === SyntaxKind.ArrowFunction ||
       initKind === SyntaxKind.FunctionExpression
@@ -158,6 +272,8 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
         kind: initKind === SyntaxKind.ArrowFunction ? 'arrow' : 'expression',
         isAsync: init.isAsync(),
         isExported: stmtExported,
+        scopeName: getEnclosingSymbolName(decl),
+        hasBody: true,
         params: init.getParameters().map((p) => p.getName()),
         startLine,
         endLine,
@@ -267,12 +383,35 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
         line,
         kind: exprText === 'require' ? 'require' : 'dynamic_import',
       });
+      if (expr.getKind() === SyntaxKind.ImportKeyword) {
+        calls.push({
+          caller: getEnclosingSymbolName(callExpr),
+          callerScope: getEnclosingCallScope(callExpr),
+          callee: `import(${args[0].getText()})`,
+          objectName: null,
+          methodName: '<dynamic_import>',
+          dynamicImport: true,
+          dynamicDispatch: true,
+          line,
+          endLine: callExpr.getEndLineNumber(),
+          argsPreview: [args[0].getText().slice(0, 60)],
+          rawArgs: args.map((arg) => ({
+            kind: arg.getKind(),
+            text: arg.getText(),
+            literalValue: arg.getKind() === SyntaxKind.StringLiteral ||
+              arg.getKind() === SyntaxKind.NoSubstitutionTemplateLiteral
+              ? arg.getLiteralValue()
+              : null,
+          })),
+        });
+      }
       continue;
     }
 
     if (expr.getKind() === SyntaxKind.Identifier) {
       calls.push({
         caller: getEnclosingSymbolName(callExpr),
+        callerScope: getEnclosingCallScope(callExpr),
         callee: exprText,
         objectName: null,
         methodName: exprText,
@@ -294,6 +433,7 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
       const methodName = expr.getName();
       calls.push({
         caller: getEnclosingSymbolName(callExpr),
+        callerScope: getEnclosingCallScope(callExpr),
         callee: `${objectName}.${methodName}`,
         objectName,
         methodName,
@@ -310,11 +450,71 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
               : null,
         })),
       });
+    } else if (expr.getKind() === SyntaxKind.ElementAccessExpression) {
+      const objectName = expr.getExpression().getText();
+      const argument = expr.getArgumentExpression();
+      const isLiteralName = argument && (
+        argument.getKind() === SyntaxKind.StringLiteral ||
+        argument.getKind() === SyntaxKind.NoSubstitutionTemplateLiteral
+      );
+      const methodName = isLiteralName ? argument.getLiteralValue() : '<dynamic>';
+      calls.push({
+        caller: getEnclosingSymbolName(callExpr),
+        callerScope: getEnclosingCallScope(callExpr),
+        callee: `${objectName}[${argument?.getText() || ''}]`,
+        objectName,
+        methodName,
+        dynamicDispatch: !isLiteralName,
+        line,
+        endLine: callExpr.getEndLineNumber(),
+        argsPreview: args.slice(0, 2).map((a) => a.getText().slice(0, 60)),
+        rawArgs: args.map((a) => ({
+          kind: a.getKind(),
+          text: a.getText(),
+          literalValue:
+            a.getKind() === SyntaxKind.StringLiteral ||
+            a.getKind() === SyntaxKind.NoSubstitutionTemplateLiteral
+              ? a.getLiteralValue()
+              : null,
+        })),
+      });
+    } else if (expr.getKindName() === 'ImportKeyword') {
+      calls.push({
+        caller: getEnclosingSymbolName(callExpr),
+        callerScope: getEnclosingCallScope(callExpr),
+        callee: `import(${args[0]?.getText() || ''})`,
+        objectName: null,
+        methodName: '<dynamic_import>',
+        dynamicImport: true,
+        dynamicDispatch: true,
+        line,
+        endLine: callExpr.getEndLineNumber(),
+        argsPreview: args.slice(0, 1).map((a) => a.getText().slice(0, 60)),
+        rawArgs: args.map((a) => ({
+          kind: a.getKind(),
+          text: a.getText(),
+          literalValue: null,
+        })),
+      });
     }
   }
 
   // 8. Identify Express router/app variable declarations with explicit call evidence
   const routerVariables = [];
+  const routerReturns = [];
+  const routerFactoryBindings = [];
+  for (const decl of sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
+    const init = decl.getInitializer();
+    if (!init || init.getKind() !== SyntaxKind.CallExpression) continue;
+    const factoryName = init.getExpression().getText();
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(factoryName)) continue;
+    routerFactoryBindings.push({
+      variableName: decl.getName(),
+      factoryName,
+      ownerFunction: getEnclosingSymbolName(decl),
+      line: decl.getStartLineNumber(),
+    });
+  }
   for (const decl of sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration)) {
     const init = decl.getInitializer();
     if (!init || init.getKind() !== SyntaxKind.CallExpression) continue;
@@ -324,8 +524,21 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
         name: decl.getName(),
         kind: callee === 'express' ? 'app' : 'router',
         line: decl.getStartLineNumber(),
+        ownerFunction: getEnclosingSymbolName(decl),
       });
     }
+  }
+
+  for (const returnStatement of sourceFile.getDescendantsOfKind(SyntaxKind.ReturnStatement)) {
+    const expression = returnStatement.getExpression();
+    if (!expression || expression.getKind() !== SyntaxKind.Identifier) continue;
+    const ownerFunction = getEnclosingSymbolName(returnStatement);
+    if (ownerFunction === '<module>') continue;
+    routerReturns.push({
+      functionName: ownerFunction,
+      variableName: expression.getText(),
+      line: returnStatement.getStartLineNumber(),
+    });
   }
 
   return {
@@ -334,6 +547,11 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
     extension,
     imports,
     exports: exportsList,
+    defaultExportLocalName,
+    defaultExportBindings,
+    constructedBindings,
+    assignedCallBindings,
+    declaredBindings,
     functions,
     classes,
     components,
@@ -341,6 +559,8 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
     eventHandlers,
     calls,
     routerVariables,
+    routerReturns,
+    routerFactoryBindings,
   };
 }
 

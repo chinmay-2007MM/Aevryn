@@ -202,7 +202,7 @@ test('Stage 1B.14: existing GraphQL linker still reports operation links', async
 test('Stage 1B.14: REST execution path reaches Python service and persistence without looping on cycles', async () => {
   const fixture = await analyze({
     'web/items.ts': `export function loadItems() { return fetch('/items'); }`,
-    'api/main.py': `from fastapi import FastAPI\napp = FastAPI()\n@app.get('/items')\ndef get_items():\n    return load_items()\ndef load_items():\n    return query_items()\ndef query_items():\n    db.query()\n    return load_items()`,
+    'api/main.py': `from fastapi import FastAPI\napp = FastAPI()\n@app.get('/items')\ndef get_items():\n    return load_items()\ndef load_items():\n    return query_items()\ndef query_items():\n    db.query('SELECT id FROM items')\n    return load_items()`,
   });
   try {
     const session = { ...fixture.session, ...fixture.result };

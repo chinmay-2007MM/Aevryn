@@ -427,6 +427,7 @@ export async function handleTraceRepository(req, res, next) {
 
     res.status(200).json({
       success: true,
+      repositoryId,
       trace,
     });
   } catch (err) {

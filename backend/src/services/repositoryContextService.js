@@ -276,7 +276,7 @@ function isInvestigationNoisePath(relPath) {
   );
 }
 
-async function readSafeSourceExcerpt(session, relativePath, focusLineRanges = []) {
+async function readSafeSourceExcerpt(session, relativePath, focusLineRanges = [], maxLines = MAX_LINES_PER_EXCERPT) {
   if (isExcludedContextPath(relativePath) || !session?.tempDir) {
     return null;
   }
@@ -301,8 +301,9 @@ async function readSafeSourceExcerpt(session, relativePath, focusLineRanges = []
     const allLines = content.split(/\r?\n/);
     if (allLines.length === 0) return null;
 
+    const effectiveMaxLines = Math.max(MAX_LINES_PER_EXCERPT, maxLines);
     let lineStart = 1;
-    let lineEnd = Math.min(allLines.length, MAX_LINES_PER_EXCERPT);
+    let lineEnd = Math.min(allLines.length, effectiveMaxLines);
 
     if (focusLineRanges.length > 0) {
       const sorted = [...focusLineRanges].sort((a, b) => {
@@ -313,7 +314,13 @@ async function readSafeSourceExcerpt(session, relativePath, focusLineRanges = []
       });
       const first = sorted[0];
       lineStart = Math.max(1, (first.startLine || 1) - 10);
-      lineEnd = Math.min(allLines.length, lineStart + MAX_LINES_PER_EXCERPT - 1);
+      lineEnd = Math.min(allLines.length, lineStart + effectiveMaxLines - 1);
+      // If a small/medium file has a trailing model/class declaration just past the end,
+      // shift/expand only within the bounded ceiling so class declarations stay intact.
+      if (lineEnd < allLines.length && allLines.length <= effectiveMaxLines) {
+        lineStart = 1;
+        lineEnd = allLines.length;
+      }
     }
 
     const numberedLines = [];
@@ -837,6 +844,7 @@ export async function retrieveRepositoryContext(session, question, options = {})
   }
 
   // Apply test/noise filtering uniformly after all boosts (unless user asked about tests or frame matched)
+  const asksAboutScripts = /\b(?:scripts?|cli|release|automation|tooling)\b/i.test(String(question || ''));
   if (!isTestQuery) {
     for (const [relPath, score] of fileScoreMap.entries()) {
       if (hintPathSet.has(relPath)) continue;
@@ -844,6 +852,14 @@ export async function retrieveRepositoryContext(session, question, options = {})
         fileScoreMap.delete(relPath);
       } else if (isTestPath(relPath) && score > 0) {
         fileScoreMap.set(relPath, Math.max(1, Math.floor(score * 0.2)));
+      } else if (
+        broadArchitecture &&
+        !asksAboutScripts &&
+        /(?:^|\/)(?:scripts|tools|hack)\//i.test(relPath) &&
+        score > 0
+      ) {
+        // Deprioritize maintenance scripts so core architecture/entry files stay visible on overviews
+        fileScoreMap.set(relPath, Math.max(1, Math.floor(score * 0.25)));
       }
     }
   }
@@ -851,6 +867,13 @@ export async function retrieveRepositoryContext(session, question, options = {})
   for (const relPath of selectedFilePaths) {
     if (!fileScoreMap.has(relPath)) {
       if (excludeNoiseFiles && !isTestQuery && !hintPathSet.has(relPath) && isInvestigationNoisePath(relPath)) {
+        continue;
+      }
+      if (
+        !isTestQuery &&
+        !hintPathSet.has(relPath) &&
+        (isTestPath(relPath) || (broadArchitecture && !asksAboutScripts && /(?:^|\/)(?:scripts|tools|hack)\//i.test(relPath)))
+      ) {
         continue;
       }
       fileScoreMap.set(relPath, 1);
@@ -960,6 +983,117 @@ export async function retrieveRepositoryContext(session, question, options = {})
     broadArchitecture ||
     (candidateFilePaths.length === 0 && Boolean(rawProfile || discoveredFiles.length > 0));
 
+  // Deployment / infrastructure questions (or broad project identity overviews when Compose exists)
+  const isInfraQuery = /\b(?:docker|compose|traefik|container|reverse[- ]?proxy|deploy|deployment|nginx|caddy|services?|networks?|tls|https|ssl)\b/i.test(
+    String(question || '')
+  );
+  const composePaths = discoveredFiles
+    .map((f) => f.relativePath)
+    .filter((relPath) => {
+      if (isExcludedContextPath(relPath)) return false;
+      const parts = relPath.split('/');
+      return (
+        parts.length <= 2 &&
+        /^(?:docker-)?compose(?:\.[a-z0-9_-]+)?\.ya?ml$/i.test(parts[parts.length - 1])
+      );
+    })
+    .sort((a, b) => a.length - b.length || a.localeCompare(b));
+
+  const placePriorityFiles = (files, reason, { maxSlots = 2, front = false } = {}) => {
+    const selected = files.filter((p) => p && !candidateFilePaths.includes(p)).slice(0, maxSlots);
+    if (selected.length === 0) return;
+    if (front) {
+      for (const p of selected.reverse()) {
+        if (candidateFilePaths.length >= maxExcerptFiles) candidateFilePaths.pop();
+        candidateFilePaths.unshift(p);
+        recordFileReason(p, reason);
+      }
+      return;
+    }
+    // Replace distinct tail slots (never overwrite the same last index twice)
+    let replaceIdx = candidateFilePaths.length - 1;
+    for (const p of selected) {
+      if (candidateFilePaths.length < maxExcerptFiles) {
+        candidateFilePaths.push(p);
+      } else if (replaceIdx >= 0) {
+        // Avoid replacing a file that was just placed as priority by another rule in this block
+        while (
+          replaceIdx >= 0 &&
+          (fileReasonsMap.get(candidateFilePaths[replaceIdx])?.has('auth_priority') ||
+            fileReasonsMap.get(candidateFilePaths[replaceIdx])?.has('database_priority') ||
+            fileReasonsMap.get(candidateFilePaths[replaceIdx])?.has('infrastructure_config'))
+        ) {
+          replaceIdx -= 1;
+        }
+        if (replaceIdx >= 0) {
+          candidateFilePaths[replaceIdx] = p;
+          replaceIdx -= 1;
+        }
+      }
+      recordFileReason(p, reason);
+    }
+  };
+
+  if (isInfraQuery && composePaths.length > 0) {
+    placePriorityFiles(composePaths, 'infrastructure_config', {
+      maxSlots: Math.min(3, maxExcerptFiles),
+      front: true,
+    });
+  }
+
+  // Authentication questions (match inflections: authentication, logs in, credentials, tokens, sessions)
+  const isAuthQuery = /\b(?:auth(?:entication|orization|enticate|enticated)?|log(?:s|ged|ging)?\s*in|login|signin|sign(?:s|ed|ing)?\s*in|tokens?|jwt|sessions?|passwords?|credentials?)\b/i.test(
+    String(question || '')
+  );
+  if (isAuthQuery && !precisionMode) {
+    const authPriorityFiles = discoveredFiles
+      .map((f) => f.relativePath)
+      .filter((relPath) => {
+        if (isExcludedContextPath(relPath) || isTestPath(relPath)) return false;
+        return /(?:^|\/)(?:useAuth|authContext|authService|authStore|security|auth)\.(?:ts|tsx|js|jsx|py)$/i.test(relPath);
+      })
+      .sort((a, b) => {
+        // Balance frontend auth hook and backend security module so both appear
+        const aFe = /(?:^|\/)(?:useAuth|authContext|authStore)\./i.test(a) ? 0 : 1;
+        const bFe = /(?:^|\/)(?:useAuth|authContext|authStore)\./i.test(b) ? 0 : 1;
+        if (aFe !== bFe) return aFe - bFe;
+        return a.split('/').length - b.split('/').length || a.localeCompare(b);
+      });
+    placePriorityFiles(authPriorityFiles, 'auth_priority', { maxSlots: 2 });
+  }
+
+  // Database architecture / models / session questions: retrieve models + db engine/session setup
+  const isDbQuery = /\b(?:database|db|models?|tables?|schemas?|sqlmodel|sqlalchemy|orm|migrations?|foreign\s+keys?|relationships?|sessions?)\b/i.test(
+    String(question || '')
+  ) && !/\b(?:auth(?:entication|orization)?|login|logs\s+in|password)\b/i.test(String(question || ''));
+  if (isDbQuery && !precisionMode) {
+    const modelFiles = discoveredFiles
+      .map((f) => f.relativePath)
+      .filter((relPath) => {
+        if (isExcludedContextPath(relPath) || isTestPath(relPath)) return false;
+        return /(?:^|\/)(?:models?|schema)\.(?:py|ts|js|prisma)$/i.test(relPath);
+      })
+      .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    const dbSetupFiles = discoveredFiles
+      .map((f) => f.relativePath)
+      .filter((relPath) => {
+        if (isExcludedContextPath(relPath) || isTestPath(relPath)) return false;
+        return /(?:^|\/)(?:db|database|session|deps)\.(?:py|ts|js)$/i.test(relPath);
+      })
+      .sort((a, b) => {
+        const aCore = /(?:^|\/)(?:db|database|session)\./i.test(a) ? 0 : 1;
+        const bCore = /(?:^|\/)(?:db|database|session)\./i.test(b) ? 0 : 1;
+        if (aCore !== bCore) return aCore - bCore;
+        return a.split('/').length - b.split('/').length || a.localeCompare(b);
+      });
+
+    placePriorityFiles(
+      [...modelFiles.slice(0, 1), ...dbSetupFiles.slice(0, 2)],
+      'database_priority',
+      { maxSlots: 3, front: true }
+    );
+  }
+
   if (shouldIncludeProfileDocs) {
     const readmePriority = [];
     if (rawProfile?.readme?.path && safeDiscoveredFileSet.has(rawProfile.readme.path)) {
@@ -1014,16 +1148,28 @@ export async function retrieveRepositoryContext(session, question, options = {})
     }
   }
 
+  if (!isInfraQuery && questionIntent.isGeneralOverview && composePaths.length > 0) {
+    // Run after overview doc merging so the primary Compose file isn't pushed out of the excerpt window
+    placePriorityFiles([composePaths[0]], 'infrastructure_config', {
+      maxSlots: 1,
+      front: false,
+    });
+  }
+
   const sourceExcerpts = [];
   const seenExcerpts = new Set();
   let totalChars = 0;
 
   for (const relPath of candidateFilePaths) {
     if (seenExcerpts.has(relPath) || totalChars >= maxTotalExcerptChars) continue;
+    // Allow complete small/medium model & schema definitions (up to 160 lines, still bounded by maxTotalExcerptChars)
+    const isModelOrSchema =
+      isDbQuery && /(?:^|\/)(?:models?|schema)\.(?:py|ts|js|prisma)$/i.test(relPath);
     const excerpt = await readSafeSourceExcerpt(
       session,
       relPath,
-      focusLinesByFile.get(relPath) || []
+      focusLinesByFile.get(relPath) || [],
+      isModelOrSchema ? 160 : MAX_LINES_PER_EXCERPT
     );
     if (!excerpt) continue;
 

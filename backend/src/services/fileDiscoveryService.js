@@ -143,6 +143,7 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
     .map(([extension, count]) => ({ extension, count }));
 
   return {
+    complete: true,
     totalFiles,
     supportedFiles,
     excludedFiles,
