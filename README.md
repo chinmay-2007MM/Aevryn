@@ -1,6 +1,6 @@
 
 
-# Aevryn
+<div align="center"># Aevryn<div align="center">
 
 ### KNOW • EXPLORE • MASTER
 
@@ -220,7 +220,6 @@ npm run dev
 
 ### Screenshots
 <img width="1917" height="1026" alt="Screenshot 2026-12-31 010236" src="https://github.com/user-attachments/assets/9c83f920-3ca8-4ecc-a3a7-ceb31bf0af96" />
-<div align="center">
 <img width="1917" height="1027" alt="Screenshot 2026-12-31 010251" src="https://github.com/user-attachments/assets/b0ce363b-86a6-49ea-b207-f88ef6e95ac3" />
 <img width="1917" height="1032" alt="Screenshot 2026-12-31 010434" src="https://github.com/user-attachments/assets/d77442b9-914c-415b-b821-556757aac03e" /> 
 <img width="1917" height="1037" alt="Screenshot 2026-12-31 010530" src="https://github.com/user-attachments/assets/5f65be6a-b838-409f-984d-2bc12f694b47" />
