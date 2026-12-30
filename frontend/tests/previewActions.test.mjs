@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeWorkspaceReset } from '../src/utils/previewActions.js';
+import {
+  executeWorkspaceReset,
+  isCurrentRepoRequest,
+  POST_AUTH_PREVIEW_CLEARED_NOTICE,
+  resolvePostAuthWorkspaceTransition,
+} from '../src/utils/previewActions.js';
 
 test('anonymous reset calls DELETE before clearing workspace state', async () => {
   const events = [];
@@ -167,4 +172,73 @@ test('authenticated reset clears local state without calling DELETE', async () =
   assert.equal(resetCalls, 1);
   assert.equal(result.cleared, true);
   assert.equal(result.deletedServerSide, false);
+});
+
+test('M-03: signing in from an anonymous preview clears the preview workspace with notice', () => {
+  const fromPreviewFlag = resolvePostAuthWorkspaceTransition({
+    wasAnonymousPreview: false,
+    activeRepository: { id: 'anon-1', previewMode: true },
+  });
+  assert.equal(fromPreviewFlag.clearWorkspace, true);
+  assert.equal(fromPreviewFlag.notice, POST_AUTH_PREVIEW_CLEARED_NOTICE);
+
+  const fromAnonState = resolvePostAuthWorkspaceTransition({
+    wasAnonymousPreview: true,
+    activeRepository: { id: 'anon-2' },
+  });
+  assert.equal(fromAnonState.clearWorkspace, true);
+  assert.match(fromAnonState.notice, /re-ingest/i);
+
+  const noActiveRepo = resolvePostAuthWorkspaceTransition({
+    wasAnonymousPreview: true,
+    activeRepository: null,
+  });
+  assert.equal(noActiveRepo.clearWorkspace, false);
+  assert.equal(noActiveRepo.notice, '');
+
+  const alreadyAuthRepo = resolvePostAuthWorkspaceTransition({
+    wasAnonymousPreview: false,
+    activeRepository: { id: 'auth-1', previewMode: false },
+  });
+  assert.equal(alreadyAuthRepo.clearWorkspace, false);
+  assert.equal(alreadyAuthRepo.notice, '');
+});
+
+test('M-07: stale request IDs and mismatched repository IDs are rejected', () => {
+  assert.equal(
+    isCurrentRepoRequest({
+      requestId: 2,
+      activeRequestId: 2,
+      requestedRepositoryId: 'repo-b',
+      activeRepositoryId: 'repo-b',
+    }),
+    true
+  );
+  assert.equal(
+    isCurrentRepoRequest({
+      requestId: 1,
+      activeRequestId: 2,
+      requestedRepositoryId: 'repo-a',
+      activeRepositoryId: 'repo-b',
+    }),
+    false
+  );
+  assert.equal(
+    isCurrentRepoRequest({
+      requestId: 2,
+      activeRequestId: 2,
+      requestedRepositoryId: 'repo-a',
+      activeRepositoryId: 'repo-b',
+    }),
+    false
+  );
+  assert.equal(
+    isCurrentRepoRequest({
+      requestId: 2,
+      activeRequestId: 2,
+      requestedRepositoryId: 'repo-a',
+      activeRepositoryId: null,
+    }),
+    false
+  );
 });

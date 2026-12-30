@@ -26,7 +26,11 @@ import {
   logoutAccount,
   startRepositoryAnalysis,
 } from './services/api';
-import { executeWorkspaceReset } from './utils/previewActions';
+import {
+  executeWorkspaceReset,
+  isCurrentRepoRequest,
+  resolvePostAuthWorkspaceTransition,
+} from './utils/previewActions';
 import {
   AUTH_CONFIG_UNAVAILABLE_NOTICE,
   resolveAuthConfigState,
@@ -65,8 +69,15 @@ export default function App() {
   const [previewQuota, setPreviewQuota] = useState(null);
   const [isDeletingPreview, setIsDeletingPreview] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [workspaceNotice, setWorkspaceNotice] = useState('');
   const deletingPreviewRef = useRef(false);
   const pollTimerRef = useRef(null);
+  const analysisRequestRef = useRef(0);
+  const activeRepoIdRef = useRef(null);
+
+  useEffect(() => {
+    activeRepoIdRef.current = ingestedRepo?.id || null;
+  }, [ingestedRepo?.id]);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -180,9 +191,19 @@ export default function App() {
   }, []);
 
   const pollAnalysis = useCallback(
-    async (repositoryId) => {
+    async (repositoryId, requestId) => {
       try {
         const statusRes = await fetchAnalysisStatus(repositoryId);
+        if (
+          !isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: repositoryId,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          return;
+        }
         const job = statusRes?.analysisJob || null;
         setAnalysisJob(job);
 
@@ -191,6 +212,16 @@ export default function App() {
             setAnalysis(statusRes.analysis);
           }
           const graphRes = await fetchRepositoryGraph(repositoryId);
+          if (
+            !isCurrentRepoRequest({
+              requestId,
+              activeRequestId: analysisRequestRef.current,
+              requestedRepositoryId: repositoryId,
+              activeRepositoryId: activeRepoIdRef.current,
+            })
+          ) {
+            return;
+          }
           setGraph(graphRes.graph);
           setIsAnalyzing(false);
           stopPolling();
@@ -210,9 +241,19 @@ export default function App() {
         }
 
         pollTimerRef.current = setTimeout(() => {
-          pollAnalysis(repositoryId);
+          pollAnalysis(repositoryId, requestId);
         }, 1200);
       } catch (err) {
+        if (
+          !isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: repositoryId,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          return;
+        }
         setAnalysisError(
           err?.response?.data?.error || err?.message || 'Unable to fetch analysis progress.'
         );
@@ -229,15 +270,37 @@ export default function App() {
       if (!targetRepo?.id) return;
 
       stopPolling();
+      const requestId = ++analysisRequestRef.current;
+      activeRepoIdRef.current = targetRepo.id;
       setIsAnalyzing(true);
       setAnalysisError('');
       try {
         const startRes = await startRepositoryAnalysis(targetRepo.id);
+        if (
+          !isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: targetRepo.id,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          return;
+        }
         setAnalysisJob(startRes?.analysisJob || null);
         pollTimerRef.current = setTimeout(() => {
-          pollAnalysis(targetRepo.id);
+          pollAnalysis(targetRepo.id, requestId);
         }, 400);
       } catch (err) {
+        if (
+          !isCurrentRepoRequest({
+            requestId,
+            activeRequestId: analysisRequestRef.current,
+            requestedRepositoryId: targetRepo.id,
+            activeRepositoryId: activeRepoIdRef.current,
+          })
+        ) {
+          return;
+        }
         setAnalysisError(
           err?.response?.data?.error || err?.message || 'Unable to start AST analysis.'
         );
@@ -263,12 +326,15 @@ export default function App() {
 
   const handleRepositoryIngested = (repo) => {
     stopPolling();
+    analysisRequestRef.current += 1;
+    activeRepoIdRef.current = repo?.id || null;
     setIngestedRepo(repo);
     setAnalysis(null);
     setGraph(null);
     setAnalysisJob(null);
     setAnalysisError('');
     setDeleteError('');
+    setWorkspaceNotice('');
     setActiveWorkspaceTab('architecture');
     setPreviewQuota(
       repo?.previewMode
@@ -282,6 +348,8 @@ export default function App() {
 
   const clearWorkspaceState = useCallback(() => {
     stopPolling();
+    analysisRequestRef.current += 1;
+    activeRepoIdRef.current = null;
     setIngestedRepo(null);
     setAnalysis(null);
     setGraph(null);
@@ -306,6 +374,14 @@ export default function App() {
   }, [clearWorkspaceState, ingestedRepo?.id, isAnonymousPreview]);
 
   const handleAuthenticated = (user) => {
+    const transition = resolvePostAuthWorkspaceTransition({
+      wasAnonymousPreview: isAnonymousPreview,
+      activeRepository: ingestedRepo,
+    });
+    if (transition.clearWorkspace) {
+      clearWorkspaceState();
+    }
+    setWorkspaceNotice(transition.notice);
     setAuthUser(user);
     setSessionNotice('');
     setShowAuthModal(false);
@@ -428,6 +504,20 @@ export default function App() {
           authReady &&
           !shouldShowWorkspaceAuthGate({ authReady, authUser, showAuthModal }) && (
           <div className="animate-fade-up bg-[#f6f7fb] pb-12">
+            {workspaceNotice && (
+              <div className="mx-auto max-w-5xl px-6 pt-5">
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+                  <span>{workspaceNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceNotice('')}
+                    className="shrink-0 font-semibold text-amber-900 underline cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
             <HeroSection
               health={health}
               healthError={healthError}

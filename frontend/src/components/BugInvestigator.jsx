@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bug,
@@ -17,6 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { investigateBug } from '../services/api';
+import { isCurrentRepoRequest } from '../utils/previewActions';
 import ExecutionPathsView from './ExecutionPathsView';
 import {
   FINDING_GROUPS,
@@ -83,6 +84,22 @@ export default function BugInvestigator({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [rawResult, setRawResult] = useState(null);
+  const requestIdRef = useRef(0);
+  const activeRepoIdRef = useRef(repositoryId);
+
+  useEffect(() => {
+    activeRepoIdRef.current = repositoryId;
+    requestIdRef.current += 1;
+    setDescription('');
+    setMethod('');
+    setEndpoint('');
+    setErrorMessage('');
+    setStackTrace('');
+    setLoading(false);
+    setErrorMsg('');
+    setRawResult(null);
+  }, [repositoryId]);
+
   const [openSections, setOpenSections] = useState({
     frames: true,
     findings: true,
@@ -99,6 +116,8 @@ export default function BugInvestigator({
   };
 
   const runInvestigation = async () => {
+    const requestId = ++requestIdRef.current;
+    const requestedRepositoryId = repositoryId;
     setErrorMsg('');
 
     if (!description.trim() && !endpoint.trim() && !errorMessage.trim() && !stackTrace.trim()) {
@@ -108,20 +127,49 @@ export default function BugInvestigator({
 
     setLoading(true);
     try {
-      const res = await investigateBug(repositoryId, {
+      const res = await investigateBug(requestedRepositoryId, {
         description: description.trim(),
         method: method.trim(),
         endpoint: endpoint.trim(),
         errorMessage: errorMessage.trim(),
         stackTrace: stackTrace.trim(),
       });
+      if (
+        !isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       setRawResult(res?.investigation || null);
     } catch (err) {
+      if (
+        !isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       setErrorMsg(
         err?.response?.data?.error || err?.message || 'Bug investigation failed.'
       );
     } finally {
-      setLoading(false);
+      if (
+        isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        setLoading(false);
+      }
     }
   };
 

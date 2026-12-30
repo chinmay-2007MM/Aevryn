@@ -307,6 +307,7 @@ function buildRouteDispatchEvidence(session, nodeById) {
 function impactEdgeCertainty(edge, dependentNode) {
   const status = String(edge.resolutionStatus || '').toLowerCase();
   if (edge.type === 'IMPORTS') return status === 'resolved' ? 'verified' : null;
+  if (edge.type === 'EXTENDS') return status === 'resolved' ? 'verified' : null;
   if (edge.type === 'ISSUES_REQUEST') return status === 'resolved' ? 'verified' : null;
   if (edge.type === 'ROUTE_DISPATCHES_TO') {
     if (status !== 'resolved') return null;

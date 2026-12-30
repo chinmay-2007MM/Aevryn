@@ -154,6 +154,16 @@ export async function ingestGithubRepository(repositoryUrl, deps = {}) {
       throw err;
     }
 
+    const errMsg = String(err?.message || '');
+    if (/timed?\s*out|block\s*timeout|etimedout|abort/i.test(errMsg)) {
+      const timeoutErr = new Error(
+        `Git clone timed out after ${Math.round(env.ingestion.gitCloneTimeoutMs / 1000)} seconds. Large repositories or monorepos may exceed safe clone limits — try uploading a scoped ZIP of a single package or service directory (up to 50 MB).`
+      );
+      timeoutErr.statusCode = 504;
+      timeoutErr.code = 'GIT_CLONE_TIMEOUT';
+      throw timeoutErr;
+    }
+
     const cloneErr = new Error(
       'Failed to clone GitHub repository. Ensure the repository exists and is public.'
     );

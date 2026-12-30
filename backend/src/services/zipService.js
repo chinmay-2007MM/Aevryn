@@ -131,7 +131,28 @@ export async function ingestZipRepository(file, limits = {}, deps = {}) {
         continue;
       }
 
-      const data = entry.getData();
+      let data;
+      try {
+        data = entry.getData();
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const code = String(err?.code || '');
+        if (
+          code === 'ERR_BUFFER_TOO_LARGE' ||
+          /max[_\s-]*output|buffer larger than|exceed/i.test(msg)
+        ) {
+          throw new SecurityValidationError(
+            'ZIP archive entry exceeded its declared uncompressed size or allowed limit.',
+            'ZIP_UNCOMPRESSED_LIMIT_EXCEEDED',
+            413
+          );
+        }
+        throw new SecurityValidationError(
+          'ZIP archive contains corrupted or invalid compressed data.',
+          'MALFORMED_ZIP_ARCHIVE',
+          400
+        );
+      }
       actualUncompressedBytes += data.length;
       if (actualUncompressedBytes > maxUncompressedBytes) {
         throw new SecurityValidationError(

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bot,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { askRepositoryChat } from '../services/api';
 import { resolveEvidenceState } from '../utils/assistantEvidence';
+import { isCurrentRepoRequest } from '../utils/previewActions';
 
 const SUGGESTED_QUESTIONS = [
   'Explain the architecture of this repository.',
@@ -46,6 +47,18 @@ export default function RepositoryAssistant({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [expandedEvidence, setExpandedEvidence] = useState({});
+  const requestIdRef = useRef(0);
+  const activeRepoIdRef = useRef(repositoryId);
+
+  useEffect(() => {
+    activeRepoIdRef.current = repositoryId;
+    requestIdRef.current += 1;
+    setMessages([]);
+    setInput('');
+    setLoading(false);
+    setErrorMsg('');
+    setExpandedEvidence({});
+  }, [repositoryId]);
 
   const toggleEvidence = (msgId) => {
     setExpandedEvidence((prev) => ({
@@ -57,6 +70,9 @@ export default function RepositoryAssistant({
   const handleSend = async (overrideQuestion = null) => {
     const questionText = (overrideQuestion ?? input).trim();
     if (!questionText || !repositoryId || loading) return;
+
+    const requestId = ++requestIdRef.current;
+    const requestedRepositoryId = repositoryId;
 
     const userMsg = {
       id: `user-${Date.now()}`,
@@ -72,7 +88,17 @@ export default function RepositoryAssistant({
     setLoading(true);
 
     try {
-      const res = await askRepositoryChat(repositoryId, questionText);
+      const res = await askRepositoryChat(requestedRepositoryId, questionText);
+      if (
+        !isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       if (res?.previewQuota && onPreviewQuotaChange) {
         onPreviewQuotaChange(res.previewQuota);
       }
@@ -105,6 +131,16 @@ export default function RepositoryAssistant({
         setExpandedEvidence((prev) => ({ ...prev, [assistantId]: true }));
       }
     } catch (err) {
+      if (
+        !isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       if (err?.response?.data?.previewQuota && onPreviewQuotaChange) {
         onPreviewQuotaChange(err.response.data.previewQuota);
       }
@@ -114,7 +150,16 @@ export default function RepositoryAssistant({
           'Unable to get an answer from Repository AI Assistant.'
       );
     } finally {
-      setLoading(false);
+      if (
+        isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        setLoading(false);
+      }
     }
   };
 

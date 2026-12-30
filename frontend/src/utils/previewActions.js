@@ -1,3 +1,46 @@
+export const POST_AUTH_PREVIEW_CLEARED_NOTICE =
+  'You signed in. Anonymous preview sessions are not automatically transferred to your account for security reasons — please re-ingest the repository to continue with full features.';
+
+/**
+ * Determines whether an active workspace must be cleared after signing in.
+ * Anonymous preview sessions carry no authenticated ownerUserId and are intentionally
+ * rejected by the backend once a user authenticates, so the client must clear them
+ * rather than leaving a broken 404 workspace mounted.
+ */
+export function resolvePostAuthWorkspaceTransition({
+  wasAnonymousPreview,
+  activeRepository,
+}) {
+  const isPreviewRepo = Boolean(
+    activeRepository && (activeRepository.previewMode || wasAnonymousPreview)
+  );
+  if (isPreviewRepo) {
+    return {
+      clearWorkspace: true,
+      notice: POST_AUTH_PREVIEW_CLEARED_NOTICE,
+    };
+  }
+  return {
+    clearWorkspace: false,
+    notice: '',
+  };
+}
+
+/**
+ * Returns true only if a response still matches the currently active request
+ * sequence ID and repository ID, protecting views against stale out-of-order responses.
+ */
+export function isCurrentRepoRequest({
+  requestId,
+  activeRequestId,
+  requestedRepositoryId,
+  activeRepositoryId,
+}) {
+  if (requestId !== activeRequestId) return false;
+  if (!requestedRepositoryId || !activeRepositoryId) return false;
+  return requestedRepositoryId === activeRepositoryId;
+}
+
 /**
  * Handles "Ingest Another" / Reset for both anonymous preview and authenticated workspaces.
  * For anonymous previews, deletes the server-side repository BEFORE clearing local state.

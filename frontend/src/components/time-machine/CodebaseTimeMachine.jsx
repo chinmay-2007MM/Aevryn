@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Loader2, AlertCircle, Play, HelpCircle } from 'lucide-react';
 import { generateImpactPlan, runImpactAnalysis } from '../../services/api';
+import { isCurrentRepoRequest } from '../../utils/previewActions';
 import ImpactSummary from './ImpactSummary';
 import RiskAssessmentPanel from './RiskAssessmentPanel';
 import ImpactDependencyGraph from './ImpactDependencyGraph';
@@ -21,6 +22,23 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
   const [impact, setImpact] = useState(null);
   const [aiPlan, setAiPlan] = useState(null);
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+  const requestIdRef = useRef(0);
+  const planRequestIdRef = useRef(0);
+  const activeRepoIdRef = useRef(repositoryId);
+
+  useEffect(() => {
+    activeRepoIdRef.current = repositoryId;
+    requestIdRef.current += 1;
+    planRequestIdRef.current += 1;
+    setTargetValue('');
+    setIsAnalyzing(false);
+    setErrorMsg('');
+    setCandidates(null);
+    setImpact(null);
+    setAiPlan(null);
+    setIsGeneratingPlan(false);
+  }, [repositoryId]);
+
   const impactModel = useMemo(() => impact ? buildImpactGraphModel(impact) : null, [impact]);
 
   const quickTargets = useMemo(() => {
@@ -31,6 +49,10 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
   }, [graph]);
 
   const executeAnalysis = async (type, value) => {
+    const requestId = ++requestIdRef.current;
+    const requestedRepositoryId = repositoryId;
+    planRequestIdRef.current += 1;
+    setIsGeneratingPlan(false);
     setErrorMsg('');
     setCandidates(null);
     setAiPlan(null);
@@ -43,10 +65,20 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
     setIsAnalyzing(true);
     setImpact(null);
     try {
-      const data = await runImpactAnalysis(repositoryId, {
+      const data = await runImpactAnalysis(requestedRepositoryId, {
         type,
         value: value.trim(),
       });
+      if (
+        !isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
 
       const outcome = resolveImpactAnalysisResponse(data);
       if (outcome.kind === 'disambiguation') {
@@ -57,11 +89,30 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
         throw new Error('Impact analysis response did not include a result. Run the analysis again or check the backend connection.');
       }
     } catch (err) {
+      if (
+        !isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       setErrorMsg(
         err?.response?.data?.error || err?.message || 'Change-impact analysis failed.'
       );
     } finally {
-      setIsAnalyzing(false);
+      if (
+        isCurrentRepoRequest({
+          requestId,
+          activeRequestId: requestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        setIsAnalyzing(false);
+      }
     }
   };
 
@@ -72,17 +123,48 @@ export default function CodebaseTimeMachine({ repositoryId, graph, onOpenSource 
 
   const handleGeneratePlan = async () => {
     if (!impact?.analysisId) return;
+    const planRequestId = ++planRequestIdRef.current;
+    const requestedRepositoryId = repositoryId;
     setIsGeneratingPlan(true);
     setErrorMsg('');
     try {
-      const data = await generateImpactPlan(repositoryId, impact.analysisId);
+      const data = await generateImpactPlan(requestedRepositoryId, impact.analysisId);
+      if (
+        !isCurrentRepoRequest({
+          requestId: planRequestId,
+          activeRequestId: planRequestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       setAiPlan(data.plan);
     } catch (err) {
+      if (
+        !isCurrentRepoRequest({
+          requestId: planRequestId,
+          activeRequestId: planRequestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        return;
+      }
       setErrorMsg(
         err?.response?.data?.error || err?.message || 'Failed to generate implementation plan.'
       );
     } finally {
-      setIsGeneratingPlan(false);
+      if (
+        isCurrentRepoRequest({
+          requestId: planRequestId,
+          activeRequestId: planRequestIdRef.current,
+          requestedRepositoryId,
+          activeRepositoryId: activeRepoIdRef.current,
+        })
+      ) {
+        setIsGeneratingPlan(false);
+      }
     }
   };
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Flag, RefreshCw, CheckCircle2, AlertCircle, FolderKanban, Layers } from 'lucide-react';
 import {
   fetchFlagsmithEnvironments,
@@ -32,6 +32,7 @@ export default function FeatureReleaseCenter({ repositoryId }) {
   const [activeProposal, setActiveProposal] = useState(null);
   const [latestExecution, setLatestExecution] = useState(null);
   const [auditRefreshKey, setAuditRefreshKey] = useState(0);
+  const projectRequestRef = useRef(0);
 
   const loadFeaturesForProject = useCallback(async (projId) => {
     if (!projId) return;
@@ -94,41 +95,68 @@ export default function FeatureReleaseCenter({ repositoryId }) {
       setSelectedAnalysisId('');
       setProposals([]);
       setActiveProposal(null);
-      return;
+      return undefined;
     }
 
+    let cancelled = false;
     (async () => {
       try {
         const [impRes, propRes] = await Promise.all([
           fetchImpactAnalyses(repositoryId),
           fetchReleaseProposals(repositoryId),
         ]);
+        if (cancelled) return;
         const list = impRes.impactAnalyses || [];
         setAnalyses(list);
-        if (list.length > 0) {
-          setSelectedAnalysisId(list[list.length - 1].analysisId);
-        }
+        setSelectedAnalysisId(list.length > 0 ? list[list.length - 1].analysisId : '');
         const props = propRes.proposals || [];
         setProposals(props);
-        if (props.length > 0) {
-          setActiveProposal(props[props.length - 1]);
+        setActiveProposal(props.length > 0 ? props[props.length - 1] : null);
+      } catch (err) {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        if (status === 404 || status === 409) {
+          setAnalyses([]);
+          setSelectedAnalysisId('');
+          setProposals([]);
+          setActiveProposal(null);
+          return;
         }
-      } catch {
-        // Session may not have impact analyses yet
+        setFeatureError(
+          err?.response?.data?.error ||
+            err?.message ||
+            'Unable to load repository release proposals or impact analyses.'
+        );
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [repositoryId]);
 
   const handleProjectChange = async (nextId) => {
+    const requestId = ++projectRequestRef.current;
     setSelectedProjectId(nextId);
     setEnvironments([]);
     setFeatures([]);
     setSelectedFeature(null);
+    setFeatureError('');
     if (!nextId) return;
 
-    const envRes = await fetchFlagsmithEnvironments(nextId);
-    setEnvironments(envRes.environments || []);
-    await loadFeaturesForProject(nextId);
+    try {
+      const envRes = await fetchFlagsmithEnvironments(nextId);
+      if (requestId !== projectRequestRef.current) return;
+      setEnvironments(envRes.environments || []);
+      await loadFeaturesForProject(nextId);
+    } catch (err) {
+      if (requestId !== projectRequestRef.current) return;
+      setFeatureError(
+        err?.response?.data?.error ||
+          err?.message ||
+          'Failed to load Flagsmith environments for the selected project.'
+      );
+    }
   };
 
   const isConnected = statusData?.status === 'CONNECTED';

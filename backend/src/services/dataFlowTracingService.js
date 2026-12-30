@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { resolveImportTarget } from './dependencyResolverService.js';
+import { discoverPythonSourceRoots, resolvePythonImportTarget } from './pythonParserService.js';
 import { resolveMountedRoutes } from './routeAnalysisService.js';
 
 const MAX_TRAVERSAL_DEPTH = 10;
@@ -447,10 +449,83 @@ function inferLayerType(relativePath, fnName) {
   return 'function_call';
 }
 
-function buildImportLookup(parsedFile, discoveredFileSet, resolutionContext = null) {
+function buildImportLookup(parsedFile, discoveredFileSet, resolutionContext = null, pythonOptions = null) {
   const localBindings = new Map(); // localSymbolName -> { targetPath, importedName, line, source }
+  const isPythonFile = parsedFile.extension === '.py' || parsedFile.extension === '.pyi';
 
   for (const imp of parsedFile.imports) {
+    if (isPythonFile) {
+      const namedBindings = imp.namedImportBindings?.length
+        ? imp.namedImportBindings
+        : (imp.namedImports || []).map((name) => ({ importedName: name, localName: name }));
+      if (namedBindings.length > 0) {
+        for (const named of namedBindings) {
+          const resolved = resolvePythonImportTarget(
+            parsedFile.relativePath,
+            imp.source,
+            discoveredFileSet,
+            pythonOptions?.pythonSourceRoots || [],
+            { namedImportBindings: [named] }
+          );
+          const targetPath = resolved.resolutionStatus === 'resolved'
+            ? (resolved.targetPaths?.[0] || resolved.targetPath || null)
+            : null;
+          // If the resolved Python target is a submodule file (e.g. `from app import crud` -> `app/crud.py`)
+          // or package `__init__.py` matching the imported name, expose it as a namespace binding so
+          // member calls like `crud.authenticate()` resolve to exported functions in that module.
+          const isSubmodule = Boolean(
+            targetPath &&
+            (path.posix.basename(targetPath, path.posix.extname(targetPath)) === named.importedName ||
+              (path.posix.basename(targetPath) === '__init__.py' &&
+                path.posix.basename(path.posix.dirname(targetPath)) === named.importedName))
+          );
+          localBindings.set(named.localName, {
+            importedName: isSubmodule ? '*' : named.importedName,
+            targetPath,
+            resolutionStatus: resolved.resolutionStatus,
+            packageName: resolved.resolutionStatus === 'external' ? resolved.packageName : null,
+            resolutionReason: resolved.resolutionStatus === 'resolved'
+              ? null
+              : `Import "${imp.source}" could not be resolved (${resolved.resolutionStatus}).`,
+            line: imp.line,
+            source: imp.source,
+          });
+        }
+        continue;
+      }
+
+      const resolved = resolvePythonImportTarget(
+        parsedFile.relativePath,
+        imp.source,
+        discoveredFileSet,
+        pythonOptions?.pythonSourceRoots || []
+      );
+      const bindingMetadata = {
+        targetPath: resolved.resolutionStatus === 'resolved'
+          ? (resolved.targetPaths?.[0] || resolved.targetPath || null)
+          : null,
+        resolutionStatus: resolved.resolutionStatus,
+        packageName: resolved.resolutionStatus === 'external' ? resolved.packageName : null,
+        resolutionReason: resolved.resolutionStatus === 'resolved'
+          ? null
+          : `Import "${imp.source}" could not be resolved (${resolved.resolutionStatus}).`,
+        line: imp.line,
+        source: imp.source,
+      };
+      if (imp.namespaceImport) {
+        localBindings.set(imp.namespaceImport, {
+          importedName: '*',
+          ...bindingMetadata,
+        });
+      } else if (imp.defaultImport) {
+        localBindings.set(imp.defaultImport, {
+          importedName: '*',
+          ...bindingMetadata,
+        });
+      }
+      continue;
+    }
+
     const resolved = resolveImportTarget(
       parsedFile.relativePath,
       imp.source,
@@ -770,10 +845,12 @@ export function traceRepositoryDataFlow(session, query, options = {}) {
   const fileMap = new Map(parsedFiles.map((pf) => [pf.relativePath, pf]));
   const importLookupByFile = new Map();
   const resolutionContext = session.resolutionContext || null;
+  const pythonSourceRoots = discoverPythonSourceRoots(discoveredFileSet);
+  const pythonOptions = { pythonSourceRoots };
   for (const pf of parsedFiles) {
     importLookupByFile.set(
       pf.relativePath,
-      buildImportLookup(pf, discoveredFileSet, resolutionContext)
+      buildImportLookup(pf, discoveredFileSet, resolutionContext, pythonOptions)
     );
   }
   const databaseContext = { parsedByPath: fileMap, importLookupByFile };
@@ -1476,8 +1553,14 @@ export function traceRepositoryDataFlow(session, query, options = {}) {
       }
     }
 
-    // 3. Follow function calls, API client calls, and DB operations inside current symbol
-    if (pf && current.operationType !== 'api_route' && current.operationType !== 'database_operation') {
+    // 3. Follow function calls, API client calls, and DB operations inside current symbol.
+    // Route handler functions inside files containing "route" in their path have
+    // operationType === 'api_route' but no routeRef — still trace calls inside their body.
+    if (
+      pf &&
+      !(current.operationType === 'api_route' && current.routeRef) &&
+      current.operationType !== 'database_operation'
+    ) {
       const callsInScope = pf.calls.filter((c) => {
         if (c.caller === current.symbolName) return true;
         // Include nested callback calls (e.g., React Query mutationFn arrow calling ItemsService.createItem)

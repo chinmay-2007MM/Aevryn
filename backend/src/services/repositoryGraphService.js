@@ -436,6 +436,7 @@ export async function analyzeRepositorySession(session, options = {}) {
           isExported: cls.isExported,
           hasConstructor: cls.hasConstructor,
           methods: cls.methods.map((m) => m.name),
+          ...(Array.isArray(cls.bases) && cls.bases.length > 0 ? { bases: cls.bases } : {}),
         },
       });
       addEdge({
@@ -1042,6 +1043,89 @@ export async function analyzeRepositorySession(session, options = {}) {
             line: 1,
             evidence: `Database engine/session module references DATABASE_URL (${dbSvc.image || dbSvc.name})`,
             resolutionStatus: 'inferred',
+          });
+        }
+      }
+    }
+  }
+
+  // Python class inheritance edges (EXTENDS): only emitted when the base class resolves
+  // unambiguously to a same-file definition or a resolved Python import target.
+  const classesByFileAndName = new Map();
+  for (const parsed of parsedFiles) {
+    if (!PYTHON_EXTENSIONS.has(parsed.extension)) continue;
+    for (const cls of parsed.classes || []) {
+      const key = `${parsed.relativePath}::${cls.name}`;
+      if (!classesByFileAndName.has(key)) classesByFileAndName.set(key, []);
+      classesByFileAndName.get(key).push({
+        id: `class:${parsed.relativePath}:${cls.name}:${cls.startLine}`,
+        relativePath: parsed.relativePath,
+        startLine: cls.startLine,
+      });
+    }
+  }
+  for (const parsed of parsedFiles) {
+    if (!PYTHON_EXTENSIONS.has(parsed.extension)) continue;
+    const relPath = parsed.relativePath;
+    const importedBaseTargets = new Map();
+    for (const imp of parsed.imports || []) {
+      const bindings = imp.namedImportBindings?.length
+        ? imp.namedImportBindings
+        : (imp.namedImports || []).map((name) => ({ importedName: name, localName: name }));
+      if (bindings.length === 0) continue;
+      for (const binding of bindings) {
+        const res = resolvePythonImportTarget(relPath, imp.source, discoveredFileSet, pythonSourceRoots, {
+          namedImportBindings: [binding],
+          declaredDependencies: profile?.pythonDependencyDeclarations || [],
+          pythonProjectRoots,
+          sourceContents,
+        });
+        if (res.resolutionStatus === 'resolved') {
+          const targetPath = res.targetPaths?.[0] || res.targetPath || null;
+          if (targetPath) {
+            if (!importedBaseTargets.has(binding.localName)) {
+              importedBaseTargets.set(binding.localName, []);
+            }
+            importedBaseTargets.get(binding.localName).push({
+              targetPath,
+              importedName: binding.importedName,
+            });
+          }
+        }
+      }
+    }
+
+    for (const cls of parsed.classes || []) {
+      if (!Array.isArray(cls.bases) || cls.bases.length === 0) continue;
+      const clsId = `class:${relPath}:${cls.name}:${cls.startLine}`;
+      for (const baseName of cls.bases) {
+        if (!baseName || baseName === cls.name) continue;
+        const localMatches = classesByFileAndName.get(`${relPath}::${baseName}`) || [];
+        let target = null;
+        if (localMatches.length === 1) {
+          target = localMatches[0];
+        } else if (localMatches.length === 0) {
+          const impMatches = importedBaseTargets.get(baseName) || [];
+          const resolvedBases = [];
+          for (const entry of impMatches) {
+            const matches = classesByFileAndName.get(`${entry.targetPath}::${entry.importedName}`) || [];
+            if (matches.length === 1) resolvedBases.push(matches[0]);
+          }
+          const uniqueBases = Array.from(new Map(resolvedBases.map((m) => [m.id, m])).values());
+          if (uniqueBases.length === 1) target = uniqueBases[0];
+        }
+        if (target && target.id !== clsId) {
+          addEdge({
+            id: `edge:EXTENDS:${clsId}->${target.id}`,
+            source: clsId,
+            target: target.id,
+            type: 'EXTENDS',
+            sourcePath: relPath,
+            line: cls.startLine,
+            targetPath: target.relativePath,
+            targetLine: target.startLine,
+            evidence: 'python_class_base',
+            resolutionStatus: 'resolved',
           });
         }
       }

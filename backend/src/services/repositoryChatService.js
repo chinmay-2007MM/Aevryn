@@ -643,9 +643,16 @@ function buildDeterministicChatFallback(context, question, providerError, intent
     }
   }
 
-  if (summary.analyzedFiles || summary.totalRoutes || summary.totalFunctions) {
+  const analyzedFiles = summary.analyzedFiles ?? 0;
+  const functionsCount = summary.functions ?? summary.totalFunctions ?? 0;
+  const classesCount = summary.classes ?? summary.totalClasses ?? 0;
+  const componentsCount = summary.components ?? summary.totalComponents ?? 0;
+  const routesCount = summary.routes ?? summary.totalRoutes ?? 0;
+  const dependenciesCount = summary.dependencies ?? summary.totalDependencies ?? 0;
+
+  if (analyzedFiles || routesCount || functionsCount || classesCount) {
     lines.push(
-      `\nCodebase snapshot: ${summary.analyzedFiles || 0} analyzed files, ${summary.totalFunctions || 0} functions, ${summary.totalClasses || 0} classes, ${summary.totalComponents || 0} components, ${summary.totalRoutes || 0} routes, and ${summary.totalDependencies || 0} resolved dependencies.`
+      `\nCodebase snapshot: ${analyzedFiles} analyzed files, ${functionsCount} functions, ${classesCount} classes, ${componentsCount} components, ${routesCount} routes, and ${dependenciesCount} resolved dependencies.`
     );
   }
 

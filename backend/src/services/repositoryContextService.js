@@ -412,6 +412,18 @@ export async function retrieveRepositoryContext(session, question, options = {})
       : MAX_TOTAL_EXCERPT_CHARS;
   const scoreFn = precisionMode ? scoreTextPrecision : scoreText;
 
+  const isTestQuery = questionIntent.isTestQuery;
+  const isTestPath = (relPath) =>
+    /(^|\/)(tests?|__tests__|fuzz|e2e)(\/|$)|\.(test|spec)\.[jt]sx?$/i.test(String(relPath || ''));
+
+  // Detect explicit code-identifier mentions (PascalCase, camelCase, snake_case) so exact symbol
+  // owners rank above broad synonym matches (e.g. "APIView" -> views.py over test_auth).
+  const explicitIdentifierSet = new Set(
+    (String(question || '').match(/\b(?:[A-Z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*|[a-z]+[A-Z][a-zA-Z0-9]*|[a-zA-Z][a-zA-Z0-9]*_[a-zA-Z0-9_]+)\b/g) || [])
+      .map((id) => id.toLowerCase())
+      .filter((id) => id.length >= 3 && !STOP_WORDS.has(id))
+  );
+
   // 1. Seed scoring (lexical + explicit stack-trace/route hints)
   const seedScoreMap = new Map(); // nodeId -> { score, reasons: Set<string> }
   const addNodeScore = (nodeId, delta, reason) => {
@@ -426,6 +438,8 @@ export async function retrieveRepositoryContext(session, question, options = {})
   for (const node of graphNodes) {
     if (node.type === 'repository') continue;
     if (isExcludedContextPath(node.relativePath || 'safe')) continue;
+    const isTestNode = Boolean(node.relativePath && isTestPath(node.relativePath));
+    const isHinted = Boolean(node.relativePath && hintPathSet.has(node.relativePath));
 
     let lexical =
       scoreFn(node.label, effectiveTokens) * 2 +
@@ -434,10 +448,23 @@ export async function retrieveRepositoryContext(session, question, options = {})
       scoreFn(node.metadata?.path, effectiveTokens);
 
     if (lexical > 0) {
+      if (!isTestQuery && isTestNode && !isHinted) {
+        lexical = Math.max(1, Math.floor(lexical * 0.2));
+      }
       addNodeScore(node.id, lexical, 'lexical_match');
     }
 
-    if (node.relativePath && hintPathSet.has(node.relativePath)) {
+    if (
+      explicitIdentifierSet.size > 0 &&
+      (node.type === 'class' || node.type === 'function' || node.type === 'component') &&
+      typeof node.label === 'string' &&
+      explicitIdentifierSet.has(node.label.trim().toLowerCase()) &&
+      (!isTestNode || isTestQuery || isHinted)
+    ) {
+      addNodeScore(node.id, 18, 'exact_symbol_match');
+    }
+
+    if (isHinted) {
       addNodeScore(node.id, 24, 'stack_frame_match');
     }
 
@@ -456,7 +483,7 @@ export async function retrieveRepositoryContext(session, question, options = {})
       }
     }
 
-    if (broadArchitecture && !precisionMode) {
+    if (broadArchitecture && !precisionMode && (!isTestNode || isTestQuery || isHinted)) {
       if (node.type === 'api_route') addNodeScore(node.id, 4, 'architecture_overview');
       else if (node.type === 'file' || node.type === 'component') {
         addNodeScore(node.id, 2, 'architecture_overview');
@@ -498,6 +525,9 @@ export async function retrieveRepositoryContext(session, question, options = {})
         continue;
       }
       if (isExcludedContextPath(neighborNode.relativePath || 'safe')) continue;
+      if (!isTestQuery && neighborNode.relativePath && isTestPath(neighborNode.relativePath) && !hintPathSet.has(neighborNode.relativePath)) {
+        continue;
+      }
 
       const weight =
         edge.type === 'HANDLES_ROUTE'
@@ -670,10 +700,6 @@ export async function retrieveRepositoryContext(session, question, options = {})
       }
     }
   }
-
-  const isTestQuery = questionIntent.isTestQuery;
-  const isTestPath = (relPath) =>
-    /(^|\/)(tests?|__tests__|fuzz|e2e)(\/|$)|\.(test|spec)\.[jt]sx?$/i.test(relPath);
 
   // Score files using framework-independent normalized architecture signals from adapters
   const allSignals = Array.isArray(session?.architectureSignals)
@@ -881,8 +907,16 @@ export async function retrieveRepositoryContext(session, question, options = {})
     }
   }
 
-  const candidateFilePaths = Array.from(fileScoreMap.entries())
-    .sort((a, b) => b[1] - a[1])
+  const sortedCandidates = Array.from(fileScoreMap.entries()).sort((a, b) => {
+    if (!isTestQuery) {
+      const aTest = isTestPath(a[0]) && !hintPathSet.has(a[0]) ? 1 : 0;
+      const bTest = isTestPath(b[0]) && !hintPathSet.has(b[0]) ? 1 : 0;
+      if (aTest !== bTest) return aTest - bTest;
+    }
+    return b[1] - a[1];
+  });
+
+  const candidateFilePaths = sortedCandidates
     .slice(0, maxExcerptFiles)
     .map(([relPath]) => relPath);
 

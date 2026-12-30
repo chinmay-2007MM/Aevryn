@@ -172,9 +172,13 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
     }
   }
 
+  const exportedLocalNames = new Set();
   for (const expDecl of sourceFile.getExportDeclarations()) {
     const moduleSpecifier = expDecl.getModuleSpecifierValue() || null;
     const named = expDecl.getNamedExports().map((n) => n.getName());
+    if (!moduleSpecifier && !expDecl.isTypeOnly()) {
+      for (const local of named) exportedLocalNames.add(local);
+    }
     const namespaceExportName = expDecl.getNamespaceExport()?.getName() || null;
     exportsList.push({
       kind: moduleSpecifier ? 'reexport' : 'named',
@@ -292,12 +296,33 @@ function extractFromSourceFile(relativePath, extension, sourceFile) {
           endLine,
         });
       }
-    } else if (stmtExported) {
-      exportsList.push({
-        kind: 'named',
-        name: decl.getName(),
-        line: decl.getStartLineNumber(),
-      });
+    } else {
+      const name = decl.getName();
+      const isTopLevelStmt = Boolean(varStmt && varStmt.getParent() === sourceFile);
+      const isExportedBinding =
+        isTopLevelStmt &&
+        (stmtExported || exportedLocalNames.has(name) || defaultExportLocalName === name);
+      if (initKind === SyntaxKind.CallExpression && isExportedBinding) {
+        functions.push({
+          name,
+          kind: 'call_expression',
+          isAsync: false,
+          isExported: true,
+          isDefaultExport: defaultExportLocalName === name,
+          scopeName: '<module>',
+          hasBody: false,
+          params: [],
+          startLine: decl.getStartLineNumber(),
+          endLine: decl.getEndLineNumber(),
+        });
+      }
+      if (stmtExported) {
+        exportsList.push({
+          kind: 'named',
+          name,
+          line: decl.getStartLineNumber(),
+        });
+      }
     }
   }
 

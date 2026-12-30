@@ -68,7 +68,7 @@ export async function discoverRepositoryFiles(rootDir, options = {}) {
       totalFiles += 1;
       if (totalFiles > maxFiles) {
         throw new SecurityValidationError(
-          `Repository exceeds maximum allowed file count (${maxFiles}).`,
+          `Repository exceeds the maximum allowed file count (${maxFiles}). To analyze a large monorepo safely, upload a scoped ZIP of a single package or service directory (up to 50 MB).`,
           'FILE_COUNT_LIMIT_EXCEEDED',
           413
         );
